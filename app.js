@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.1.0";
+const APP_VERSION = "2.1.1";
 const SCHEMA = 2; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -165,7 +165,14 @@ function boot() {
   const enc = localStorage.getItem(K_ENC);
   if (enc) { try { ENV = JSON.parse(enc); } catch (e) { ENV = null; } if (ENV) return lockScreen(); }
   const raw = localStorage.getItem(K_PLAIN);
-  if (raw) { try { D = upgrade(JSON.parse(raw), raw); } catch (e) { D = null; } }
+  if (raw) {
+    try { D = upgrade(JSON.parse(raw), raw); }
+    catch (e) { // never overwrite data that could not be read: keep it aside so it can be recovered
+      try { localStorage.setItem("pocket.unreadable." + Date.now(), raw); } catch (x) { }
+      document.getElementById("app").innerHTML = `<div class="lock"><div class="t">Pocket could not read its data.</div><div class="s" style="text-align:center">Nothing was deleted. Please tell Claude: ${esc(e.message)}</div></div>`;
+      return;
+    }
+  }
   if (!D) {
     const v1 = localStorage.getItem(K_V1);
     if (v1) { try { D = fromV1(JSON.parse(v1)); localStorage.setItem("pocket.backup.v1", v1); } catch (e) { D = null; } }
