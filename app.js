@@ -1,7 +1,7 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.1.2";
-const SCHEMA = 2; // raise when the saved data changes shape, and add a step to MIGRATIONS
+const APP_VERSION = "2.2.0";
+const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
 
@@ -88,18 +88,28 @@ function fresh() {
     v: SCHEMA,
     settings: { lang: "en", curs: ["USD", "EUR", "RUB"], rates: { USD: 388, EUR: 405, RUB: 4.3, GBP: 490, GEL: 143, CNY: 53 }, ratesAt: null, budgets: {}, lastBackup: null },
     cats: {
-      exp: [c("groceries", "cart"), c("transport", "car"), c("restaurants", "fork"), c("subscriptions", "repeat"), c("home", "house"), c("shopping", "bag"), c("phone", "wifi"), c("health", "heart"), c("bills", "receipt"), c("fun", "play"), c("gifts", "gift"), c("travel", "plane"), c("other", "dots")],
-      inc: [c("salary", "briefcase"), c("side", "star"), c("gift_in", "gift"), c("other_in", "dots")]
+      exp: [c("groceries", "cart"), c("transport", "car"), c("restaurants", "fork"), c("subscriptions", "repeat"), c("home", "house"), c("shopping", "bag"), c("phone", "wifi"), c("health", "heart"), c("bills", "receipt"), c("fun", "play"), c("gifts", "gift"), c("travel", "plane"), c("loans", "dollar"), c("other", "dots")],
+      inc: [c("salary", "briefcase"), c("side", "star"), c("gift_in", "gift"), c("loans_in", "dollar"), c("other_in", "dots")]
     },
     places: [c("debts", "dollar"), c("personal", "user"), c("shopping", "cart"), c("ideas", "bulb"), c("work", "briefcase"), c("others", "dots")],
     notes: [], reminders: [], tx: [], debts: [], savings: [], habits: []
   };
 }
-const FIXED = ["other", "other_in", "others", "debts"];
+const FIXED = ["other", "other_in", "others", "debts", "loans", "loans_in"];
 
 // Each step turns data saved by an older version into the next shape. Never edit a step after it shipped.
 const MIGRATIONS = {
-  2: d => d // first version of this format
+  2: d => d, // first version of this format
+  3: d => { // debts keep a history of amounts; new Loans categories for debt money
+    (d.debts || []).forEach(x => {
+      if (x.moves) return;
+      x.moves = [{ id: uid(), date: x.date || today(), amt: x.amount, note: "", start: true }];
+      if (x.done) { x.moves.push({ id: uid(), date: x.doneAt ? ds(new Date(x.doneAt)) : x.date || today(), amt: -x.amount, note: "" }); x.amount = 0; }
+    });
+    if (d.cats && !d.cats.exp.some(c => c.id === "loans")) d.cats.exp.splice(Math.max(0, d.cats.exp.findIndex(c => c.id === "other")), 0, { id: "loans", key: "loans", icon: "dollar" });
+    if (d.cats && !d.cats.inc.some(c => c.id === "loans_in")) d.cats.inc.splice(Math.max(0, d.cats.inc.findIndex(c => c.id === "other_in")), 0, { id: "loans_in", key: "loans_in", icon: "dollar" });
+    return d;
+  }
 };
 function fromV1(old) {
   const d = fresh();
@@ -239,6 +249,8 @@ function openSheet(renderFn) { SHEET = { render: renderFn }; drawSheet(); }
 function drawSheet() {
   let v = $("#veil"); if (!v) { v = document.createElement("div"); v.id = "veil"; v.className = "veil"; v.addEventListener("click", e => { if (e.target === v) closeSheet(); }); document.body.appendChild(v); }
   v.innerHTML = `<div class="sheet" role="dialog"><div class="grab"></div>${SHEET.render()}</div>`;
+  // stop Safari AutoFill from putting earlier answers back into the form
+  v.querySelectorAll("input, textarea").forEach((i, k) => { i.setAttribute("autocomplete", "off"); i.setAttribute("autocorrect", "off"); i.setAttribute("name", "f" + k + "_" + uid()); if (i.hasAttribute("value")) i.value = i.getAttribute("value"); else if (i.tagName === "INPUT") i.value = ""; });
 }
 function closeSheet() { const v = $("#veil"); if (v) v.remove(); SHEET = null; }
 
@@ -444,11 +456,12 @@ function scrHabits() {
     <button class="ghost" data-a="newHabit">${esc(t("new_habit"))}</button></div>`;
 }
 
+function debtTotal(x) { return x.moves.filter(m => m.amt > 0).reduce((s, m) => s + m.amt, 0); }
 function scrDebts() {
   const open = D.debts.filter(x => !x.done), inn = open.filter(x => x.dir === "in"), out = open.filter(x => x.dir === "out"), paid = D.debts.filter(x => x.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   const ppl = a => { const n = new Set(a.map(x => x.name.trim().toLowerCase())).size; return n === 1 ? t("one_person") : t("n_people", { n }); };
-  const row = x => `<button class="row" data-a="editDebt" data-id="${x.id}"><span class="ico">${esc((x.name.trim()[0] || "?").toUpperCase())}</span><div class="grow"><div class="t clip ${x.done ? "faint" : ""}">${esc(x.name)}</div><div class="s clip">${esc([x.note, x.done ? t("paid_on", { d: shortDay(ds(new Date(x.doneAt))) }) : t("since", { d: shortDay(x.date) })].filter(Boolean).join(" · "))}</div></div>
-    <span class="t num ${x.done ? "strike" : x.dir === "in" ? "pos" : "neg"}">${x.dir === "in" ? "+" : "−"}${fmt(x.amount)}</span></button>`;
+  const row = x => { const last = x.moves[x.moves.length - 1]; return `<button class="row" data-a="openDebt" data-id="${x.id}"><span class="ico">${esc((x.name.trim()[0] || "?").toUpperCase())}</span><div class="grow"><div class="t clip ${x.done ? "faint" : ""}">${esc(x.name)}</div><div class="s clip">${esc([x.note, x.done ? t("paid_on", { d: shortDay(last.date) }) : t("since", { d: shortDay(x.moves[0].date) }), x.moves.length > 1 ? t("n_moves", { n: x.moves.length }) : ""].filter(Boolean).join(" · "))}</div></div>
+    <span class="t num ${x.done ? "strike" : x.dir === "in" ? "pos" : "neg"}">${x.dir === "in" ? "+" : "−"}${fmt(x.done ? debtTotal(x) : x.amount)}</span>${svg("chev", 2)}</button>`; };
   const grp = (name, a) => a.length ? `<div class="label">${esc(name)}</div><div class="list">${a.map(row).join("")}</div>` : "";
   return `<div class="body sub">${topBack(t("notes"))}<h1 class="h1">${esc(t("debts"))}</h1>
     <div class="tiles two"><div class="card" style="padding:16px"><div class="s">${esc(t("owed_to_you"))}</div><div class="t num pos" style="font-size:22px">${fmt(sum(inn))}</div><div class="s">${esc(inn.length ? ppl(inn) : "—")}</div></div>
@@ -456,6 +469,20 @@ function scrDebts() {
     ${grp(t("they_owe"), inn)}${grp(t("you_owe"), out)}${grp(t("paid_back"), paid.slice(0, 30))}
     ${D.debts.length ? "" : `<div class="card empty">${esc(t("no_debts"))}</div>`}
     <button class="ghost" data-a="newDebt">+ ${esc(t("new_debt"))}</button></div>`;
+}
+const mvLabel = (x, m) => t((x.dir === "in" ? "in_" : "out_") + (m.start ? "start" : m.amt > 0 ? "more" : "back"));
+function scrDebt(id) {
+  const x = D.debts.find(y => y.id === id); if (!x) return scrDebts();
+  const moves = x.moves.slice().reverse();
+  return `<div class="body sub">${topBack(t("debts"), `<button class="act" data-a="editDebt" data-id="${x.id}">${esc(t("edit"))}</button>`)}
+    <h1 class="h1">${esc(x.name)}</h1>
+    <div class="card" style="display:flex;flex-direction:column;gap:8px"><span class="over">${esc(x.done ? t("paid") : x.dir === "in" ? t("owes_you") : t("you_owe"))}</span>
+      <span class="big ${x.done ? "faint" : x.dir === "in" ? "pos" : "neg"}">${fmt(x.amount)}</span>${x.note ? `<span class="s">${esc(x.note)}</span>` : ""}</div>
+    <div class="tiles two"><button class="tile" data-a="moveAdd" data-v="more" style="flex-direction:row;align-items:center;gap:10px"><span class="ico dark">${svg("plus", 2.2)}</span><span class="t">${esc(t(x.dir === "in" ? "in_more" : "out_more"))}</span></button>
+      <button class="tile" data-a="moveAdd" data-v="back" style="flex-direction:row;align-items:center;gap:10px;${x.done ? "opacity:.35;pointer-events:none" : ""}"><span class="ico">${svg("check", 2.2)}</span><span class="t">${esc(t(x.dir === "in" ? "in_back" : "out_back"))}</span></button></div>
+    <div class="label">${esc(t("history"))}</div>
+    <div class="list">${moves.map(m => `<button class="row" data-a="moveTap" data-id="${m.id}"><span class="ico">${svg(m.amt > 0 ? "up" : "down", 2)}</span><div class="grow"><div class="t">${esc(mvLabel(x, m))}</div><div class="s clip">${esc([dayLabel(m.date), m.note, m.tx ? t("in_money") : ""].filter(Boolean).join(" · "))}</div></div><span class="t num">${m.amt > 0 ? "+" : "−"}${fmt(Math.abs(m.amt))}</span></button>`).join("")}</div>
+    <div class="hint">${esc(t("move_hint"))}</div></div>`;
 }
 
 const yDay = s => shortDay(s) + (s.slice(0, 4) !== String(new Date().getFullYear()) ? " " + s.slice(0, 4) : "");
@@ -548,7 +575,7 @@ function render() {
   let html;
   if (top) {
     const [v, id] = top;
-    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "savings" ? scrSavings() : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
+    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "debt" ? scrDebt(id) : v === "savings" ? scrSavings() : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
   } else {
     html = { today: scrToday, notes: scrNotes, rem: scrRem, money: scrMoney, habits: scrHabits }[UI.tab]() +
       `<button class="fab" data-a="fab" aria-label="${esc(t("add"))}">${svg("plus", 2.4)}</button>` + tabbar();
@@ -652,15 +679,42 @@ function sheetHabit() {
 }
 
 let DB = null;
+function countRow(on, dir, isMore) {
+  const out = (dir === "in") === isMore;
+  return `<div class="row" style="background:#F1F1F4;border-radius:16px"><div class="grow"><div class="t">${esc(t("count_money"))}</div><div class="s">${esc(t(out ? "count_as_exp" : "count_as_inc"))}</div></div><button class="toggle ${on ? "on" : ""}" data-a="toggleCount" aria-label="${esc(t("count_money"))}"></button></div>`;
+}
 function sheetDebt() {
-  return `<div class="shead"><button class="act" data-a="close">${esc(t("cancel"))}</button><b>${esc(DB.id ? t("edit") : t("new_debt"))}</b><span style="width:60px"></span></div>
-    <div class="seg"><button class="${DB.dir === "in" ? "on" : ""}" data-a="dbDir" data-v="in">${esc(t("their_debt"))}</button><button class="${DB.dir === "out" ? "on" : ""}" data-a="dbDir" data-v="out">${esc(t("my_debt"))}</button></div>
-    <label class="field"><span class="s">${esc(t("person"))}</span><input id="dbName" value="${esc(DB.name)}" maxlength="40"></label>
-    <label class="field"><span class="s">${esc(t("amount"))} (֏)</span><input id="dbAmt" class="amt" inputmode="decimal" value="${esc(DB.amount || "")}"></label>
-    <label class="field"><span class="s">${esc(t("what_for"))}</span><input id="dbNote" value="${esc(DB.note)}" maxlength="80"></label>
-    <label class="field"><span class="s">${esc(t("date"))}</span><input id="dbDate" type="date" value="${esc(DB.date)}"></label>
+  const isNew = !DB.id;
+  return `<div class="shead"><button class="act" data-a="close">${esc(t("cancel"))}</button><b>${esc(isNew ? t("new_debt") : t("edit"))}</b><span style="width:60px"></span></div>
+    ${isNew ? `<div class="seg"><button class="${DB.dir === "in" ? "on" : ""}" data-a="dbDir" data-v="in">${esc(t("their_debt"))}</button><button class="${DB.dir === "out" ? "on" : ""}" data-a="dbDir" data-v="out">${esc(t("my_debt"))}</button></div>` : ""}
+    <label class="field"><span class="s">${esc(t("person"))}</span><input id="dbName" data-d="name" value="${esc(DB.name)}" maxlength="40"></label>
+    ${isNew ? `<label class="field"><span class="s">${esc(t("amount"))} (֏)</span><input id="dbAmt" data-d="amount" class="amt" inputmode="decimal" value="${esc(DB.amount)}"></label>` : ""}
+    <label class="field"><span class="s">${esc(t("what_for"))}</span><input id="dbNote" data-d="note" value="${esc(DB.note)}" maxlength="80"></label>
+    ${isNew ? `<label class="field"><span class="s">${esc(t("date"))}</span><input id="dbDate" data-d="date" type="date" value="${esc(DB.date)}"></label>${countRow(DB.count, DB.dir, true)}` : ""}
     <button class="primary" data-a="dbSave">${esc(t("save"))}</button>
-    ${DB.id ? `<button class="secondary" data-a="dbPaid">${esc(DB.done ? t("not_paid") : t("mark_paid"))}</button><button class="secondary danger" data-a="dbDel">${esc(t("delete"))}</button>` : ""}`;
+    ${isNew ? "" : `<button class="secondary danger" data-a="dbDel">${esc(t("delete_debt_btn"))}</button>`}`;
+}
+let MV = null;
+function sheetMove() {
+  const x = D.debts.find(y => y.id === MV.debt), more = MV.kind === "more";
+  return `<div class="shead"><button class="act" data-a="close">${esc(t("cancel"))}</button><b>${esc(t((x.dir === "in" ? "in_" : "out_") + MV.kind))}</b><span style="width:60px"></span></div>
+    <label class="field"><span class="s">${esc(t("amount"))} (֏)</span><input id="mvAmt" data-m="amount" class="amt" inputmode="decimal" value="${esc(MV.amount)}"></label>
+    ${more ? "" : `<div class="chips"><button class="chip" data-a="mvFull">${esc(t("full_amount", { a: fmt(x.amount) }))}</button></div>`}
+    <label class="field"><span class="s">${esc(t("note_field"))}</span><input data-m="note" value="${esc(MV.note)}" maxlength="80"></label>
+    <label class="field"><span class="s">${esc(t("date"))}</span><input type="date" data-m="date" value="${esc(MV.date)}"></label>
+    ${countRow(MV.count, x.dir, more)}
+    <button class="primary" data-a="mvSave">${esc(t("save"))}</button>`;
+}
+// Money for a debt: lending or paying back is money out (expense), borrowing or being paid back is money in (income).
+function debtTx(x, m) {
+  const out = (x.dir === "in") === (m.amt > 0);
+  const tx = { id: uid(), kind: out ? "exp" : "inc", amount: Math.abs(m.amt), cur: "AMD", orig: null, cat: out ? "loans" : "loans_in", note: x.name + (m.note ? " · " + m.note : ""), date: m.date, time: m.date === today() ? nowTime() : "", at: Date.now(), debt: x.id, move: m.id };
+  D.tx.push(tx); m.tx = tx.id;
+}
+function recalc(x) {
+  x.amount = Math.round(x.moves.reduce((s, m) => s + m.amt, 0) * 100) / 100;
+  const was = x.done; x.done = x.amount <= 0;
+  if (x.done && !was) x.doneAt = Date.now(); if (!x.done) x.doneAt = null;
 }
 
 let SV = null;
@@ -818,12 +872,44 @@ const A = {
   hbDel: () => { if (!confirm(t("delete_habit"))) return; D.habits = D.habits.filter(x => x.id !== HB.id); save(); closeSheet(); render(); },
   habitTick: (el) => { const h = D.habits.find(x => x.id === el.dataset.id), d = today(); if (h.log[d]) delete h.log[d]; else h.log[d] = 1; save(); render(); },
   // debts
-  newDebt: () => { DB = { id: null, dir: "in", name: "", amount: "", note: "", date: today(), done: false }; openSheet(sheetDebt); },
-  editDebt: (el) => { const x = D.debts.find(y => y.id === el.dataset.id); DB = Object.assign({}, x, { amount: inAmt(x.amount) }); openSheet(sheetDebt); },
-  dbDir: (el) => { dbRead(); DB.dir = el.dataset.v; drawSheet(); },
-  dbSave: () => { dbRead(); if (!DB.name.trim() || amt(DB.amount) <= 0) { toast(t("enter_amount")); return; } const x = DB.id ? D.debts.find(y => y.id === DB.id) : { id: uid(), done: false, doneAt: null }; Object.assign(x, { dir: DB.dir, name: DB.name.trim(), amount: amt(DB.amount), note: DB.note.trim(), date: DB.date || today() }); if (!DB.id) D.debts.push(x); save(); closeSheet(); render(); },
-  dbPaid: () => { const x = D.debts.find(y => y.id === DB.id); x.done = !x.done; x.doneAt = x.done ? Date.now() : null; save(); closeSheet(); render(); },
-  dbDel: () => { if (!confirm(t("delete_debt"))) return; D.debts = D.debts.filter(y => y.id !== DB.id); save(); closeSheet(); render(); },
+  newDebt: () => { DB = { id: null, dir: "in", name: "", amount: "", note: "", date: today(), count: true }; openSheet(sheetDebt); setTimeout(() => { const f = $("#dbName"); if (f) f.focus(); }, 280); },
+  openDebt: (el) => go("debt", el.dataset.id),
+  editDebt: (el) => { const x = D.debts.find(y => y.id === el.dataset.id); DB = { id: x.id, dir: x.dir, name: x.name, note: x.note || "" }; openSheet(sheetDebt); },
+  dbDir: (el) => { DB.dir = el.dataset.v; drawSheet(); },
+  toggleCount: () => { const o = MV && SHEET && SHEET.render === sheetMove ? MV : DB; o.count = !o.count; drawSheet(); },
+  dbSave: () => {
+    if (!DB.name.trim()) { const f = $("#dbName"); if (f) f.focus(); return; }
+    if (DB.id) { const x = D.debts.find(y => y.id === DB.id); x.name = DB.name.trim(); x.note = DB.note.trim(); save(); closeSheet(); render(); return; }
+    const a = amt(DB.amount); if (a <= 0) { toast(t("enter_amount")); return; }
+    const x = { id: uid(), dir: DB.dir, name: DB.name.trim(), note: DB.note.trim(), date: DB.date || today(), moves: [], done: false, doneAt: null };
+    const m = { id: uid(), date: x.date, amt: a, note: "", start: true }; x.moves.push(m);
+    if (DB.count) debtTx(x, m);
+    recalc(x); D.debts.push(x); save(); closeSheet(); render(); toast(t("saved"));
+  },
+  dbDel: () => {
+    const x = D.debts.find(y => y.id === DB.id), n = D.tx.filter(z => z.debt === x.id).length;
+    if (!confirm(n ? t("delete_debt_money", { n }) : t("delete_debt"))) return;
+    D.tx = D.tx.filter(z => z.debt !== x.id); D.debts = D.debts.filter(y => y !== x);
+    save(); closeSheet(); if (UI.stack.length && UI.stack[UI.stack.length - 1][0] === "debt") UI.stack.pop(); render(); toast(t("deleted"));
+  },
+  moveAdd: (el) => { MV = { debt: UI.stack[UI.stack.length - 1][1], kind: el.dataset.v, amount: "", note: "", date: today(), count: true }; openSheet(sheetMove); setTimeout(() => { const f = $("#mvAmt"); if (f) f.focus(); }, 280); },
+  mvFull: () => { const x = D.debts.find(y => y.id === MV.debt); MV.amount = inAmt(x.amount); drawSheet(); },
+  mvSave: () => {
+    const x = D.debts.find(y => y.id === MV.debt), a = amt(MV.amount);
+    if (a <= 0) { toast(t("enter_amount")); return; }
+    if (MV.kind === "back" && a > x.amount + 0.001) { toast(t("too_much", { a: fmt(x.amount) })); return; }
+    const m = { id: uid(), date: MV.date || today(), amt: MV.kind === "more" ? a : -a, note: MV.note.trim() };
+    x.moves.push(m); x.moves.sort((p, q) => (p.start ? -1 : q.start ? 1 : p.date.localeCompare(q.date)));
+    if (MV.count) debtTx(x, m);
+    recalc(x); save(); closeSheet(); render(); toast(t("saved"));
+  },
+  moveTap: (el) => {
+    const x = D.debts.find(y => y.id === UI.stack[UI.stack.length - 1][1]), m = x.moves.find(z => z.id === el.dataset.id);
+    if (!m || !confirm(t("delete_move", { a: fmt(Math.abs(m.amt)) }))) return;
+    x.moves = x.moves.filter(z => z !== m); D.tx = D.tx.filter(z => z.move !== m.id);
+    if (!x.moves.length) { D.debts = D.debts.filter(y => y !== x); UI.stack.pop(); } else { if (m.start) x.moves[0].start = true; recalc(x); }
+    save(); render(); toast(t("deleted"));
+  },
   // savings
   savEdit: () => { UI.savEdit = !UI.savEdit; render(); },
   newSaving: () => { SV = { id: null, g: "dep", name: "", detail: "", cur: D.settings.curs[0] || "USD", orig: "", amd: "", amdTouched: false, rate: "", start: today(), ends: "", target: "" }; openSheet(sheetSaving); },
@@ -886,7 +972,6 @@ const A = {
   forgot: () => { alert(t("forgot_hint")); if (confirm(t("delete_all_confirm"))) wipeAll(); }
 };
 function curNote() { return D.notes.find(n => n.id === UI.stack[UI.stack.length - 1][1]); }
-function dbRead() { DB.name = $("#dbName").value; DB.amount = $("#dbAmt").value; DB.note = $("#dbNote").value; DB.date = $("#dbDate").value; }
 function wipeAll() {
   Object.keys(localStorage).filter(k => k.startsWith("pocket.")).forEach(k => localStorage.removeItem(k));
   const lang = D ? D.settings.lang : "en"; KEY = null; ENV = null; REV = 0; D = fresh(); D.settings.lang = lang; UI.stack = []; UI.tab = "today"; save(); closeSheet(); render(); toast(t("deleted"));
@@ -901,6 +986,8 @@ document.addEventListener("input", e => {
   const el = e.target;
   if (el.classList && el.classList.contains("amt")) groupField(el, e);
   if (el.dataset.q && QA) { QA[el.dataset.q] = el.value; if (el.dataset.q === "amount") qaAutoAmd(); if (el.dataset.q === "amd") QA.amdTouched = true; return; }
+  if (el.dataset.d && DB) { DB[el.dataset.d] = el.value; return; }
+  if (el.dataset.m && MV) { MV[el.dataset.m] = el.value; return; }
   if (el.dataset.s && SV) { SV[el.dataset.s] = el.value; if (el.dataset.s === "orig") svAutoAmd(); if (el.dataset.s === "amd") SV.amdTouched = true; return; }
   const i = el.dataset.i; if (!i || !D) return;
   if (i === "search") { UI.search = el.value; const q = el.value.trim().toLowerCase(); $("#notesRes").innerHTML = q ? notesSearch(q) : notesHome(); return; }

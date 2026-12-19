@@ -9,6 +9,12 @@ const STR = {
     no_budget_hint: "No budget set, so you see spending by category",
     set_budget: "+ Set budget", edit_budget: "Change budget", remove_budget: "Remove budget",
     budget_for: "Budget for {m}", budget_amount: "Budget in dram (֏)",
+    owes_you: "Owes you", n_moves: "{n} entries", in_money: "in Money",
+    in_start: "Lent", in_more: "Lent more", in_back: "Got paid back", out_start: "Borrowed", out_more: "Borrowed more", out_back: "Paid back",
+    count_money: "Also add to Money", count_as_exp: "Counts as an expense this month (Loans)", count_as_inc: "Counts as income this month (Loans)",
+    full_amount: "All {a}", too_much: "That's more than the {a} left", delete_debt_btn: "Delete debt",
+    delete_debt_money: "Delete this debt and its {n} entries in Money?", delete_move: "Delete this entry of {a}? Its Money entry goes too.",
+    move_hint: "Tap an entry to delete it.",
     yesterday: "Yesterday", n_days: "{n} days", n_day: "1 day", next_on: "Next: {d}", my_debt: "I owe", their_debt: "They owe me", paid: "Paid back",
     see_all: "See all", nothing_due: "Nothing due today", late: "Late", tomorrow: "Tomorrow", later: "Later",
     no_date: "No date", upcoming: "Upcoming", done_tab: "Done", n_of_m_done: "{a} of {b} done",
@@ -72,7 +78,7 @@ const STR = {
       groceries: "Groceries", transport: "Transport", restaurants: "Restaurants", subscriptions: "Subscriptions",
       home: "Home", shopping: "Shopping", phone: "Phone & Net", health: "Health", bills: "Bills", fun: "Fun",
       gifts: "Gifts", travel: "Travel", other: "Other", salary: "Salary", side: "Side income", gift_in: "Gift",
-      other_in: "Other", personal: "Personal", ideas: "Ideas", work: "Work", others: "Others", debts: "Debts"
+      other_in: "Other", loans: "Loans", loans_in: "Loans", personal: "Personal", ideas: "Ideas", work: "Work", others: "Others", debts: "Debts"
     },
     months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
     mon_short: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
@@ -88,6 +94,12 @@ const STR = {
     no_budget_hint: "Բյուջե սահմանված չէ, ցույց է տրված ըստ կատեգորիաների",
     set_budget: "+ Բյուջե", edit_budget: "Փոխել բյուջեն", remove_budget: "Հեռացնել բյուջեն",
     budget_for: "Բյուջե՝ {m}", budget_amount: "Բյուջե դրամով (֏)",
+    owes_you: "Քեզ պարտք է", n_moves: "{n} գրառում", in_money: "Ֆինանսներում",
+    in_start: "Տվել եմ պարտք", in_more: "Էլի եմ տվել", in_back: "Վերադարձրել են", out_start: "Վերցրել եմ պարտք", out_more: "Էլի եմ վերցրել", out_back: "Վերադարձրել եմ",
+    count_money: "Ավելացնել նաև Ֆինանսներում", count_as_exp: "Կհաշվվի որպես այս ամսվա ծախս (Պարտքեր)", count_as_inc: "Կհաշվվի որպես այս ամսվա եկամուտ (Պարտքեր)",
+    full_amount: "Ամբողջը՝ {a}", too_much: "Սա ավելի է, քան մնացած {a}-ը", delete_debt_btn: "Ջնջել պարտքը",
+    delete_debt_money: "Ջնջե՞լ այս պարտքը և Ֆինանսներում նրա {n} գրառումը", delete_move: "Ջնջե՞լ {a}-ի այս գրառումը։ Ֆինանսների գրառումն էլ կջնջվի։",
+    move_hint: "Հպիր գրառմանը՝ ջնջելու համար։",
     yesterday: "Երեկ", n_days: "{n} օր", n_day: "1 օր", next_on: "Հաջորդը՝ {d}", my_debt: "Ես եմ պարտք", their_debt: "Ինձ են պարտք", paid: "Վերադարձված է",
     see_all: "Բոլորը", nothing_due: "Այսօր ոչինչ չկա", late: "Ուշացած", tomorrow: "Վաղը", later: "Ավելի ուշ",
     no_date: "Առանց ամսաթվի", upcoming: "Առաջիկա", done_tab: "Արված", n_of_m_done: "{a}/{b} արված",
@@ -151,7 +163,7 @@ const STR = {
       groceries: "Մթերք", transport: "Տրանսպորտ", restaurants: "Ռեստորաններ", subscriptions: "Բաժանորդագրություններ",
       home: "Տուն", shopping: "Գնումներ", phone: "Հեռախոս և ինտերնետ", health: "Առողջություն", bills: "Վճարումներ", fun: "Զվարճանք",
       gifts: "Նվերներ", travel: "Ճանապարհորդություն", other: "Այլ", salary: "Աշխատավարձ", side: "Լրացուցիչ եկամուտ", gift_in: "Նվեր",
-      other_in: "Այլ", personal: "Անձնական", ideas: "Գաղափարներ", work: "Աշխատանք", others: "Այլ", debts: "Պարտքեր"
+      other_in: "Այլ", loans: "Պարտքեր", loans_in: "Պարտքեր", personal: "Անձնական", ideas: "Գաղափարներ", work: "Աշխատանք", others: "Այլ", debts: "Պարտքեր"
     },
     months: ["Հունվար", "Փետրվար", "Մարտ", "Ապրիլ", "Մայիս", "Հունիս", "Հուլիս", "Օգոստոս", "Սեպտեմբեր", "Հոկտեմբեր", "Նոյեմբեր", "Դեկտեմբեր"],
     mon_short: ["հնվ", "փտվ", "մրտ", "ապր", "մյս", "հնս", "հլս", "օգս", "սեպ", "հոկ", "նոյ", "դեկ"],
