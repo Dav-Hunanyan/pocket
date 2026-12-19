@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.0.0";
+const APP_VERSION = "2.1.0";
 const SCHEMA = 2; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -54,9 +54,25 @@ const addDays = (s, n) => { const d = parseD(s); d.setDate(d.getDate() + n); ret
 const ym = s => s.slice(0, 7);
 const nowTime = () => { const d = new Date(); return pad2(d.getHours()) + ":" + pad2(d.getMinutes()); };
 const num = s => { const n = parseFloat(String(s == null ? "" : s).replace(/\s/g, "").replace(",", ".")); return isFinite(n) ? n : 0; };
-function fmt(n, sign) { const v = Math.round(n); const s = Math.abs(v).toLocaleString("en-US") + " ֏"; if (sign) return (v > 0 ? "+" : v < 0 ? "−" : "") + s; return (v < 0 ? "−" : "") + s; }
-function fmtCur(n, c) { if (!c || c === "AMD") return fmt(n); const v = Math.abs(n); const d = v >= 1000 ? 0 : 2; return (n < 0 ? "−" : "") + CURS[c] + v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); }
-const short = n => { const a = Math.abs(n); if (a >= 1e6) return (n / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, "") + "M"; if (a >= 1e4) return Math.round(n / 1e3) + "K"; return Math.round(n).toLocaleString("en-US"); };
+// Amount fields show 30.000.000 and 13,50: dots between thousands, comma before cents.
+const amt = s => { const n = parseFloat(String(s == null ? "" : s).replace(/[\s.]/g, "").replace(",", ".")); return isFinite(n) ? n : 0; };
+function inAmt(n) { if (n === "" || n == null || !isFinite(n)) return ""; const [i, d] = String(Math.round(n * 100) / 100).split("."); return Number(i).toLocaleString("de-DE") + (d ? "," + d : ""); }
+function groupField(el, e) {
+  let v = el.value, pos = el.selectionStart == null ? v.length : el.selectionStart;
+  if (e && e.data === "." && v[pos - 1] === "." && !v.includes(",")) { v = v.slice(0, pos - 1) + "," + v.slice(pos); }
+  else if (!v.includes(",") && !(e && e.inputType && e.inputType.startsWith("delete"))) { const m = v.match(/\.(\d{0,2})$/); if (m) v = v.slice(0, -m[0].length) + "," + m[1]; }
+  const digitsBefore = v.slice(0, pos).replace(/[^0-9,]/g, "").length;
+  const k = v.indexOf(",");
+  let ip = (k < 0 ? v : v.slice(0, k)).replace(/\D/g, "").replace(/^0+(?=\d)/, ""), dp = k < 0 ? null : v.slice(k + 1).replace(/\D/g, "").slice(0, 2);
+  const out = (ip ? Number(ip).toLocaleString("de-DE") : (dp != null ? "0" : "")) + (dp != null ? "," + dp : "");
+  el.value = out;
+  let c = 0, n = 0; while (c < out.length && n < digitsBefore) { if (/[0-9,]/.test(out[c])) n++; c++; }
+  try { el.setSelectionRange(c, c); } catch (x) { }
+  return out;
+}
+function fmt(n, sign) { const v = Math.round(n); const s = Math.abs(v).toLocaleString("de-DE") + " ֏"; if (sign) return (v > 0 ? "+" : v < 0 ? "−" : "") + s; return (v < 0 ? "−" : "") + s; }
+function fmtCur(n, c) { if (!c || c === "AMD") return fmt(n); const v = Math.abs(n); const d = v >= 1000 ? 0 : 2; return (n < 0 ? "−" : "") + CURS[c] + v.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }); }
+const short = n => { const a = Math.abs(n); if (a >= 1e6) return (n / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, "") + "M"; if (a >= 1e4) return Math.round(n / 1e3) + "K"; return Math.round(n).toLocaleString("de-DE"); };
 function dayLabel(s) { if (s === today()) return t("today"); if (s === addDays(today(), -1)) return t("yesterday"); if (s === addDays(today(), 1)) return t("tomorrow"); const d = parseD(s); return d.getDate() + " " + L().months[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? " " + d.getFullYear() : ""); }
 const shortDay = s => { const d = parseD(s); return d.getDate() + " " + L().mon_short[d.getMonth()]; };
 const monthName = k => { const [y, m] = k.split("-").map(Number); return L().months[m - 1] + (y !== new Date().getFullYear() ? " " + y : ""); };
@@ -371,7 +387,6 @@ function scrMoney() {
   const by = {}; exp.forEach(x => by[x.cat] = (by[x.cat] || 0) + x.amount);
   const cats = Object.keys(by).sort((a, b) => by[b] - by[a]);
   const owed = D.debts.filter(x => !x.done && x.dir === "in").reduce((s, x) => s + x.amount, 0);
-  const savTotal = D.savings.reduce((s, x) => s + x.amd, 0);
   const days = {}; monthTx(k).forEach(x => (days[x.date] = days[x.date] || []).push(x));
   const hist = Object.keys(days).sort().reverse().map(d => {
     const list = days[d].sort((a, b) => (b.time || "").localeCompare(a.time || "") || b.at - a.at), net = list.reduce((s, x) => s + (x.kind === "inc" ? x.amount : -x.amount), 0);
@@ -390,7 +405,7 @@ function scrMoney() {
     <div class="tiles two">
       <div class="card" style="padding:16px"><div class="s">${esc(t("income"))}</div><div class="t num pos" style="font-size:20px">${fmt(sum(inc), true)}</div></div>
       <button class="card tile" style="padding:16px;gap:0" data-a="go" data-v="debts"><div class="s">${esc(t("owed_to_you"))}</div><div class="t num" style="font-size:20px">${fmt(owed)}</div></button></div>
-    <button class="list row" data-a="go" data-v="savings" style="border-radius:24px"><span class="ico dark">${svg("trend")}</span><div class="grow"><div class="s">${esc(t("savings_inv"))}</div><div class="t num" style="font-size:18px">${fmt(savTotal)}</div></div>${svg("chev", 2)}</button>
+    <button class="list row" data-a="go" data-v="savings" style="border-radius:24px"><span class="ico dark">${svg("trend")}</span><div class="grow"><div class="t">${esc(t("savings_inv"))}</div><div class="s">${esc(D.savings.length === 1 ? t("one_item") : t("n_items", { n: D.savings.length }))}</div></div>${svg("chev", 2)}</button>
     <div class="sec"><h2>${esc(t("history"))}</h2><span class="s">${esc(t("every_day_kept"))}</span></div>
     ${hist || `<div class="card empty">${esc(t("no_tx", { m: monthName(k) }))}</div>`}</div>`;
 }
@@ -422,26 +437,38 @@ function scrDebts() {
     <button class="ghost" data-a="newDebt">+ ${esc(t("new_debt"))}</button></div>`;
 }
 
+const yDay = s => shortDay(s) + (s.slice(0, 4) !== String(new Date().getFullYear()) ? " " + s.slice(0, 4) : "");
+const daysBetween = (a, b) => Math.round((parseD(b) - parseD(a)) / 864e5);
+// Simple interest by days, before tax: amount × rate × days / 365.
+function depInterest(x) {
+  if (!x.start || !x.ends || !x.rate || x.ends <= x.start) return null;
+  const total = daysBetween(x.start, x.ends), now = today();
+  const done = now <= x.start ? 0 : Math.min(total, daysBetween(x.start, now));
+  const y = x.amd * x.rate / 100 / 365;
+  return { sofar: y * done, total: y * total, ended: now >= x.ends };
+}
 const SGROUPS = [["dep", "deposits", "bank"], ["stock", "stocks", "trend"], ["crypto", "crypto", "coin"], ["goal", "goals", "target"]];
 function scrSavings() {
-  const total = D.savings.reduce((s, x) => s + x.amd, 0);
   const groups = SGROUPS.map(([g, name, icon]) => ({ g, name, icon, items: D.savings.filter(x => x.g === g) })).filter(x => x.items.length);
   const row = (x, icon) => {
     let main = fmt(x.amd), sub = "", subCls = "", bar = "";
     if ((x.g === "stock" || x.g === "crypto") && x.cur && x.cur !== "AMD") { main = fmtCur(x.orig, x.cur); sub = fmt(x.amd); }
-    if (x.g === "dep" && x.rate) { sub = t("per_month", { a: fmt(x.amd * x.rate / 100 / 12, true) }); subCls = "pos"; }
+    let extra = "";
+    if (x.g === "dep" && x.rate) {
+      const di = depInterest(x);
+      if (di) { sub = t("earned", { a: fmt(di.sofar, true) }); subCls = "pos"; extra = (di.ended ? t("ended") + " · " : "") + t("at_end", { a: fmt(di.total, true) }); }
+      else { sub = t("per_month", { a: fmt(x.amd * x.rate / 100 / 12, true) }); subCls = "pos"; }
+    }
     if (x.g === "goal" && x.target) { const p = Math.min(100, Math.round(x.amd / x.target * 100)); sub = x.amd >= x.target ? t("reached") : t("to_go", { a: fmt(x.target - x.amd) }); bar = `<div class="track" style="height:6px;margin-top:6px"><div class="fill" style="width:${p}%"></div></div>`; }
-    const detail = x.g === "goal" && x.target ? t("of_target", { p: Math.min(100, Math.round(x.amd / x.target * 100)), a: fmt(x.target) }) : [x.detail, x.g === "dep" && x.rate ? x.rate + "%" : "", x.ends ? shortDay(x.ends) : ""].filter(Boolean).join(" · ");
+    const detail = x.g === "goal" && x.target ? t("of_target", { p: Math.min(100, Math.round(x.amd / x.target * 100)), a: fmt(x.target) }) : [x.detail, x.g === "dep" && x.rate ? String(x.rate).replace(".", ",") + "%" : "", x.g === "dep" && (x.start || x.ends) ? (x.start ? yDay(x.start) : "…") + " – " + (x.ends ? yDay(x.ends) : "…") : ""].filter(Boolean).join(" · ");
     return `<div class="row">${UI.savEdit ? `<button class="minus" data-a="delSaving" data-id="${x.id}" aria-label="${esc(t("delete"))}">−</button>` : ""}
       <button class="grow" data-a="editSaving" data-id="${x.id}" style="display:flex;align-items:center;gap:12px;background:none;border:0;padding:0;text-align:left;cursor:pointer;min-width:0">
-      <span class="ico">${svg(icon)}</span><div class="grow"><div class="t clip">${esc(x.name)}</div>${detail ? `<div class="s clip">${esc(detail)}</div>` : ""}${bar}</div>
+      <span class="ico">${svg(icon)}</span><div class="grow"><div class="t clip">${esc(x.name)}</div>${detail ? `<div class="s ${x.g === "dep" ? "" : "clip"}">${esc(detail)}</div>` : ""}${extra ? `<div class="s clip">${esc(extra)}</div>` : ""}${bar}</div>
       <div class="end"><div class="t num">${esc(main)}</div>${sub ? `<div class="s num ${subCls}">${esc(sub)}</div>` : ""}</div></button></div>`;
   };
   return `<div class="body sub">${topBack(t("money"), D.savings.length ? `<button class="act" data-a="savEdit">${esc(UI.savEdit ? t("done") : t("edit"))}</button>` : "")}
     <h1 class="h1">${esc(t("savings"))}</h1>
-    <div class="card" style="display:flex;flex-direction:column;gap:10px"><span class="over">${esc(t("everything"))}</span><span class="big">${fmt(total)}</span>
-      ${total > 0 ? `<div style="display:flex;gap:14px;flex-wrap:wrap">${groups.map(g => `<span class="s"><b style="color:#0F0F12">${Math.round(g.items.reduce((s, x) => s + x.amd, 0) / total * 100)}%</b> ${esc(t(g.name))}</span>`).join("")}</div>` : ""}</div>
-    ${groups.map(g => `<div class="sec"><h2 style="font-size:18px">${esc(t(g.name))}</h2><span class="s num" style="font-weight:600">${fmt(g.items.reduce((s, x) => s + x.amd, 0))}</span></div><div class="list">${g.items.map(x => row(x, g.icon)).join("")}</div>`).join("")}
+    ${groups.map(g => `<div class="sec"><h2 style="font-size:18px">${esc(t(g.name))}</h2>${g.g === "stock" || g.g === "crypto" ? "" : `<span class="s num" style="font-weight:600">${fmt(g.items.reduce((s, x) => s + x.amd, 0))}</span>`}</div><div class="list">${g.items.map(x => row(x, g.icon)).join("")}</div>`).join("")}
     ${groups.length ? "" : `<div class="card empty">${esc(t("no_savings"))}</div>`}
     <button class="ghost" data-a="newSaving">${esc(t("add_saving"))}</button>
     <div class="hint" style="text-align:center">${esc(t("saving_note"))}</div></div>`;
@@ -519,7 +546,7 @@ let QA = null;
 function openAdd(kind, opts) {
   opts = opts || {};
   QA = { kind, amount: "", cur: "AMD", amd: "", amdTouched: false, cat: null, note: "", date: today(), allCats: false, editId: null, title: "", body: "", place: opts.place || "personal", text: "", rdate: today(), rtime: "", rep: "none" };
-  if (opts.tx) { const x = opts.tx; Object.assign(QA, { kind: x.kind, editId: x.id, cur: x.cur || "AMD", amount: String(x.cur && x.cur !== "AMD" ? x.orig : x.amount), amd: String(x.amount), amdTouched: true, cat: x.cat, note: x.note, date: x.date }); }
+  if (opts.tx) { const x = opts.tx; Object.assign(QA, { kind: x.kind, editId: x.id, cur: x.cur || "AMD", amount: inAmt(x.cur && x.cur !== "AMD" ? x.orig : x.amount), amd: inAmt(x.amount), amdTouched: true, cat: x.cat, note: x.note, date: x.date }); }
   if (opts.rem) { const r = opts.rem; Object.assign(QA, { kind: "rem", editId: r.id, text: r.text, rdate: r.date, rtime: r.time, rep: r.rep || "none" }); }
   if (kind === "rem" && !opts.rem) { const d = new Date(Date.now() + 3600e3); QA.rtime = pad2(d.getHours()) + ":00"; QA.rdate = ds(d); }
   openSheet(sheetAdd);
@@ -535,9 +562,9 @@ function sheetAdd() {
     if (!q.cat) q.cat = cats[0] && cats[0].id;
     body = `<div style="background:#F5F5F7;border-radius:24px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:12px">
         <span class="over">${esc(q.kind === "exp" ? t("expense") : t("income"))}</span>
-        <div style="display:flex;align-items:center;justify-content:center;gap:4px;width:100%"><span style="font-size:36px;font-weight:700;color:#A1A1AA">${CURS[q.cur]}</span><input id="qaAmount" class="amount" data-q="amount" inputmode="decimal" placeholder="0" value="${esc(q.amount)}" style="width:70%;text-align:left"></div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:4px;width:100%"><span style="font-size:36px;font-weight:700;color:#A1A1AA">${CURS[q.cur]}</span><input id="qaAmount" class="amount amt" data-q="amount" inputmode="decimal" placeholder="0" value="${esc(q.amount)}" style="width:70%;text-align:left"></div>
         ${curs.length > 1 ? `<div class="chips" style="justify-content:center">${curs.map(c => `<button class="chip ${q.cur === c ? "on" : ""}" style="${q.cur === c ? "" : "background:#FFF"}" data-a="qaCur" data-v="${c}">${CURS[c]} ${c}</button>`).join("")}</div>` : ""}</div>
-      ${q.cur !== "AMD" ? `<label class="field" style="border:1.5px solid #0F0F12;background:#FFF"><span class="s">${esc(t("paid_in_dram"))}</span><input id="qaAmd" data-q="amd" inputmode="decimal" value="${esc(q.amd)}" placeholder="0"><span class="s" style="margin-top:4px">${esc(t("rate_hint", { c: q.cur, r: rate(q.cur) }))}</span></label>` : ""}
+      ${q.cur !== "AMD" ? `<label class="field" style="border:1.5px solid #0F0F12;background:#FFF"><span class="s">${esc(t("paid_in_dram"))}</span><input id="qaAmd" class="amt" data-q="amd" inputmode="decimal" value="${esc(q.amd)}" placeholder="0"><span class="s" style="margin-top:4px">${esc(t("rate_hint", { c: q.cur, r: rate(q.cur) }))}</span></label>` : ""}
       <div class="sec" style="margin:0"><span class="label" style="margin:0;padding:0">${esc(t("most_used"))}</span><button class="act" style="padding:0;font-size:14px" data-a="qaEditCats">${esc(t("edit"))}</button></div>
       <div class="catgrid">${shown.map(c => `<button class="cat ${q.cat === c.id ? "on" : ""}" data-a="qaCat" data-v="${c.id}"><span class="ico">${svg(c.icon)}</span><span>${esc(catName(c))}</span></button>`).join("")}
         ${shown.length < cats.length ? `<button class="cat" data-a="qaAllCats"><span class="ico">${svg("dots")}</span><span>${esc(t("more"))}</span></button>` : ""}</div>
@@ -561,12 +588,12 @@ function sheetAdd() {
     ${body}<button class="primary" data-a="qaSave">${esc(t("save"))}</button>
     ${q.editId ? `<button class="secondary danger" data-a="qaDelete">${esc(t("delete"))}</button>` : ""}`;
 }
-function qaAutoAmd() { if (!QA || QA.amdTouched || QA.cur === "AMD") return; const v = num(QA.amount) * rate(QA.cur); QA.amd = v ? String(Math.round(v)) : ""; const f = $("#qaAmd"); if (f) f.value = QA.amd; }
+function qaAutoAmd() { if (!QA || QA.amdTouched || QA.cur === "AMD") return; const v = amt(QA.amount) * rate(QA.cur); QA.amd = v ? inAmt(Math.round(v)) : ""; const f = $("#qaAmd"); if (f) f.value = QA.amd; }
 function qaSave() {
   const q = QA;
   if (q.kind === "exp" || q.kind === "inc") {
-    const a = num(q.amount); if (a <= 0) { toast(t("enter_amount")); return; }
-    const amd = q.cur === "AMD" ? a : num(q.amd); if (amd <= 0) { toast(t("enter_amount")); return; }
+    const a = amt(q.amount); if (a <= 0) { toast(t("enter_amount")); return; }
+    const amd = q.cur === "AMD" ? a : amt(q.amd); if (amd <= 0) { toast(t("enter_amount")); return; }
     const old = q.editId && D.tx.find(x => x.id === q.editId);
     const x = old || { id: uid(), at: Date.now(), time: q.date === today() ? nowTime() : "" };
     Object.assign(x, { kind: q.kind, amount: Math.round(amd * 100) / 100, cur: q.cur, orig: q.cur === "AMD" ? null : a, cat: q.cat || (q.kind === "exp" ? "other" : "other_in"), note: q.note.trim(), date: q.date || today() });
@@ -589,7 +616,7 @@ function sheetBudget() {
   const k = UI.month || curMonth(), cur = D.settings.budgets[k];
   const last = cur || Object.keys(D.settings.budgets).sort().map(x => D.settings.budgets[x]).pop() || "";
   return `<div class="shead"><button class="act" data-a="close">${esc(t("cancel"))}</button><b>${esc(t("budget_for", { m: monthName(k) }))}</b><span style="width:60px"></span></div>
-    <label class="field"><span class="s">${esc(t("budget_amount"))}</span><input id="bAmt" inputmode="decimal" value="${esc(last)}" placeholder="250000"></label>
+    <label class="field"><span class="s">${esc(t("budget_amount"))}</span><input id="bAmt" class="amt" inputmode="decimal" value="${esc(inAmt(last))}" placeholder="250.000"></label>
     <button class="primary" data-a="budgetSave">${esc(t("save"))}</button>
     ${cur ? `<button class="secondary danger" data-a="budgetDel">${esc(t("remove_budget"))}</button>` : ""}`;
 }
@@ -608,7 +635,7 @@ function sheetDebt() {
   return `<div class="shead"><button class="act" data-a="close">${esc(t("cancel"))}</button><b>${esc(DB.id ? t("edit") : t("new_debt"))}</b><span style="width:60px"></span></div>
     <div class="seg"><button class="${DB.dir === "in" ? "on" : ""}" data-a="dbDir" data-v="in">${esc(t("their_debt"))}</button><button class="${DB.dir === "out" ? "on" : ""}" data-a="dbDir" data-v="out">${esc(t("my_debt"))}</button></div>
     <label class="field"><span class="s">${esc(t("person"))}</span><input id="dbName" value="${esc(DB.name)}" maxlength="40"></label>
-    <label class="field"><span class="s">${esc(t("amount"))} (֏)</span><input id="dbAmt" inputmode="decimal" value="${esc(DB.amount || "")}"></label>
+    <label class="field"><span class="s">${esc(t("amount"))} (֏)</span><input id="dbAmt" class="amt" inputmode="decimal" value="${esc(DB.amount || "")}"></label>
     <label class="field"><span class="s">${esc(t("what_for"))}</span><input id="dbNote" value="${esc(DB.note)}" maxlength="80"></label>
     <label class="field"><span class="s">${esc(t("date"))}</span><input id="dbDate" type="date" value="${esc(DB.date)}"></label>
     <button class="primary" data-a="dbSave">${esc(t("save"))}</button>
@@ -622,15 +649,17 @@ function sheetSaving() {
   let fields = "";
   if (fx) {
     fields = `<div class="chips">${curs.map(c => `<button class="chip ${SV.cur === c ? "on" : ""}" data-a="svCur" data-v="${c}">${CURS[c]} ${c}</button>`).join("")}</div>
-      <label class="field"><span class="s">${esc(t("value_now"))} (${SV.cur})</span><input id="svOrig" data-s="orig" inputmode="decimal" value="${esc(SV.orig)}"></label>
-      ${SV.cur !== "AMD" ? `<label class="field" style="border:1.5px solid #0F0F12;background:#FFF"><span class="s">≈ ֏</span><input id="svAmd" data-s="amd" inputmode="decimal" value="${esc(SV.amd)}"><span class="s" style="margin-top:4px">${esc(t("rate_hint", { c: SV.cur, r: rate(SV.cur) }))}</span></label>` : ""}`;
+      <label class="field"><span class="s">${esc(t("value_now"))} (${SV.cur})</span><input id="svOrig" class="amt" data-s="orig" inputmode="decimal" value="${esc(SV.orig)}"></label>
+      ${SV.cur !== "AMD" ? `<label class="field" style="border:1.5px solid #0F0F12;background:#FFF"><span class="s">≈ ֏</span><input id="svAmd" class="amt" data-s="amd" inputmode="decimal" value="${esc(SV.amd)}"><span class="s" style="margin-top:4px">${esc(t("rate_hint", { c: SV.cur, r: rate(SV.cur) }))}</span></label>` : ""}`;
   } else if (SV.g === "dep") {
-    fields = `<label class="field"><span class="s">${esc(t("amount"))} (֏)</span><input data-s="amd" inputmode="decimal" value="${esc(SV.amd)}"></label>
-      <div class="tiles two"><label class="field"><span class="s">${esc(t("interest"))}</span><input data-s="rate" inputmode="decimal" value="${esc(SV.rate)}"></label>
-      <label class="field"><span class="s">${esc(t("ends"))}</span><input type="date" data-s="ends" value="${esc(SV.ends)}"></label></div>`;
+    fields = `<label class="field"><span class="s">${esc(t("amount"))} (֏)</span><input class="amt" data-s="amd" inputmode="decimal" value="${esc(SV.amd)}"></label>
+      <label class="field"><span class="s">${esc(t("interest"))}</span><input data-s="rate" inputmode="decimal" value="${esc(SV.rate)}"></label>
+      <div class="tiles two"><label class="field"><span class="s">${esc(t("started"))}</span><input type="date" data-s="start" value="${esc(SV.start)}"></label>
+      <label class="field"><span class="s">${esc(t("ends"))}</span><input type="date" data-s="ends" value="${esc(SV.ends)}"></label></div>
+      <div class="hint">${esc(t("dep_hint"))}</div>`;
   } else {
-    fields = `<label class="field"><span class="s">${esc(t("saved_so_far"))}</span><input data-s="amd" inputmode="decimal" value="${esc(SV.amd)}"></label>
-      <label class="field"><span class="s">${esc(t("target"))}</span><input data-s="target" inputmode="decimal" value="${esc(SV.target)}"></label>`;
+    fields = `<label class="field"><span class="s">${esc(t("saved_so_far"))}</span><input class="amt" data-s="amd" inputmode="decimal" value="${esc(SV.amd)}"></label>
+      <label class="field"><span class="s">${esc(t("target"))}</span><input class="amt" data-s="target" inputmode="decimal" value="${esc(SV.target)}"></label>`;
   }
   return `<div class="shead"><button class="act" data-a="close">${esc(t("cancel"))}</button><b>${esc(SV.id ? t("edit_saving") : t("new_saving"))}</b><span style="width:60px"></span></div>
     <div class="seg">${SGROUPS.map(([g, n]) => `<button class="${SV.g === g ? "on" : ""}" data-a="svGroup" data-v="${g}">${esc(t(n))}</button>`).join("")}</div>
@@ -639,7 +668,7 @@ function sheetSaving() {
     ${fields}<button class="primary" data-a="svSave">${esc(t("save"))}</button>
     ${SV.id ? `<button class="secondary danger" data-a="delSaving" data-id="${SV.id}">${esc(t("delete"))}</button>` : ""}`;
 }
-function svAutoAmd() { if (!SV || SV.amdTouched || SV.cur === "AMD") return; const v = num(SV.orig) * rate(SV.cur); SV.amd = v ? String(Math.round(v)) : ""; const f = $("#svAmd"); if (f) f.value = SV.amd; }
+function svAutoAmd() { if (!SV || SV.amdTouched || SV.cur === "AMD") return; const v = amt(SV.orig) * rate(SV.cur); SV.amd = v ? inAmt(Math.round(v)) : ""; const f = $("#svAmd"); if (f) f.value = SV.amd; }
 
 let PINF = null; // "on" | "off"
 function sheetPin() {
@@ -718,7 +747,7 @@ const A = {
   // money
   month: (el) => { const [y, m] = (UI.month || curMonth()).split("-").map(Number); const d = new Date(y, m - 1 + Number(el.dataset.v), 1); const k = ds(d).slice(0, 7); UI.month = k >= curMonth() ? null : k; render(); },
   budget: () => openSheet(sheetBudget),
-  budgetSave: () => { const v = num($("#bAmt").value); if (v <= 0) { toast(t("enter_amount")); return; } D.settings.budgets[UI.month || curMonth()] = Math.round(v); save(); closeSheet(); render(); },
+  budgetSave: () => { const v = amt($("#bAmt").value); if (v <= 0) { toast(t("enter_amount")); return; } D.settings.budgets[UI.month || curMonth()] = Math.round(v); save(); closeSheet(); render(); },
   budgetDel: () => { delete D.settings.budgets[UI.month || curMonth()]; save(); closeSheet(); render(); },
   editTx: (el) => { const x = D.tx.find(y => y.id === el.dataset.id); if (x) openAdd(x.kind, { tx: x }); },
   // quick add
@@ -768,23 +797,23 @@ const A = {
   habitTick: (el) => { const h = D.habits.find(x => x.id === el.dataset.id), d = today(); if (h.log[d]) delete h.log[d]; else h.log[d] = 1; save(); render(); },
   // debts
   newDebt: () => { DB = { id: null, dir: "in", name: "", amount: "", note: "", date: today(), done: false }; openSheet(sheetDebt); },
-  editDebt: (el) => { const x = D.debts.find(y => y.id === el.dataset.id); DB = Object.assign({}, x); openSheet(sheetDebt); },
+  editDebt: (el) => { const x = D.debts.find(y => y.id === el.dataset.id); DB = Object.assign({}, x, { amount: inAmt(x.amount) }); openSheet(sheetDebt); },
   dbDir: (el) => { dbRead(); DB.dir = el.dataset.v; drawSheet(); },
-  dbSave: () => { dbRead(); if (!DB.name.trim() || num(DB.amount) <= 0) { toast(t("enter_amount")); return; } const x = DB.id ? D.debts.find(y => y.id === DB.id) : { id: uid(), done: false, doneAt: null }; Object.assign(x, { dir: DB.dir, name: DB.name.trim(), amount: num(DB.amount), note: DB.note.trim(), date: DB.date || today() }); if (!DB.id) D.debts.push(x); save(); closeSheet(); render(); },
+  dbSave: () => { dbRead(); if (!DB.name.trim() || amt(DB.amount) <= 0) { toast(t("enter_amount")); return; } const x = DB.id ? D.debts.find(y => y.id === DB.id) : { id: uid(), done: false, doneAt: null }; Object.assign(x, { dir: DB.dir, name: DB.name.trim(), amount: amt(DB.amount), note: DB.note.trim(), date: DB.date || today() }); if (!DB.id) D.debts.push(x); save(); closeSheet(); render(); },
   dbPaid: () => { const x = D.debts.find(y => y.id === DB.id); x.done = !x.done; x.doneAt = x.done ? Date.now() : null; save(); closeSheet(); render(); },
   dbDel: () => { if (!confirm(t("delete_debt"))) return; D.debts = D.debts.filter(y => y.id !== DB.id); save(); closeSheet(); render(); },
   // savings
   savEdit: () => { UI.savEdit = !UI.savEdit; render(); },
-  newSaving: () => { SV = { id: null, g: "dep", name: "", detail: "", cur: D.settings.curs[0] || "USD", orig: "", amd: "", amdTouched: false, rate: "", ends: "", target: "" }; openSheet(sheetSaving); },
-  editSaving: (el) => { const x = D.savings.find(y => y.id === el.dataset.id); SV = Object.assign({ detail: "", rate: "", ends: "", target: "", cur: "AMD", orig: "" }, x, { amdTouched: true }); SV.amd = String(x.amd); openSheet(sheetSaving); },
+  newSaving: () => { SV = { id: null, g: "dep", name: "", detail: "", cur: D.settings.curs[0] || "USD", orig: "", amd: "", amdTouched: false, rate: "", start: today(), ends: "", target: "" }; openSheet(sheetSaving); },
+  editSaving: (el) => { const x = D.savings.find(y => y.id === el.dataset.id); SV = Object.assign({ detail: "", rate: "", start: "", ends: "", target: "", cur: "AMD", orig: "" }, x, { amdTouched: true }); SV.amd = inAmt(x.amd); SV.orig = x.orig != null ? inAmt(x.orig) : ""; SV.target = x.target ? inAmt(x.target) : ""; SV.rate = x.rate || ""; openSheet(sheetSaving); },
   svGroup: (el) => { SV.g = el.dataset.v; if ((SV.g === "stock" || SV.g === "crypto") && SV.cur === "AMD" && !SV.id) SV.cur = D.settings.curs[0] || "USD"; drawSheet(); },
   svCur: (el) => { SV.cur = el.dataset.v; SV.amdTouched = false; svAutoAmd(); drawSheet(); },
   svSave: () => {
     const fx = SV.g === "stock" || SV.g === "crypto";
-    const amd = fx && SV.cur !== "AMD" ? num(SV.amd) : fx ? num(SV.orig) : num(SV.amd);
-    if (!SV.name.trim() || amd < 0 || (fx && num(SV.orig) <= 0)) { toast(t("enter_amount")); return; }
+    const amd = fx && SV.cur !== "AMD" ? amt(SV.amd) : fx ? amt(SV.orig) : amt(SV.amd);
+    if (!SV.name.trim() || amd < 0 || (fx && amt(SV.orig) <= 0)) { toast(t("enter_amount")); return; }
     const x = SV.id ? D.savings.find(y => y.id === SV.id) : { id: uid(), at: Date.now() };
-    Object.assign(x, { g: SV.g, name: SV.name.trim(), detail: SV.g === "goal" ? "" : SV.detail.trim(), amd: Math.round(amd), cur: fx ? SV.cur : "AMD", orig: fx ? num(SV.orig) : null, rate: SV.g === "dep" ? num(SV.rate) : null, ends: SV.g === "dep" ? SV.ends : "", target: SV.g === "goal" ? num(SV.target) : null, upd: Date.now() });
+    Object.assign(x, { g: SV.g, name: SV.name.trim(), detail: SV.g === "goal" ? "" : SV.detail.trim(), amd: Math.round(amd), cur: fx ? SV.cur : "AMD", orig: fx ? amt(SV.orig) : null, rate: SV.g === "dep" ? num(SV.rate) : null, start: SV.g === "dep" ? SV.start || "" : "", ends: SV.g === "dep" ? SV.ends : "", target: SV.g === "goal" ? amt(SV.target) : null, upd: Date.now() });
     if (!SV.id) D.savings.push(x); save(); closeSheet(); render();
   },
   delSaving: (el) => { if (!confirm(t("delete_saving"))) return; D.savings = D.savings.filter(y => y.id !== el.dataset.id); if (!D.savings.length) UI.savEdit = false; save(); closeSheet(); render(); },
@@ -848,6 +877,7 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("input", e => {
   const el = e.target;
+  if (el.classList && el.classList.contains("amt")) groupField(el, e);
   if (el.dataset.q && QA) { QA[el.dataset.q] = el.value; if (el.dataset.q === "amount") qaAutoAmd(); if (el.dataset.q === "amd") QA.amdTouched = true; return; }
   if (el.dataset.s && SV) { SV[el.dataset.s] = el.value; if (el.dataset.s === "orig") svAutoAmd(); if (el.dataset.s === "amd") SV.amdTouched = true; return; }
   const i = el.dataset.i; if (!i || !D) return;
