@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.4.1";
+const APP_VERSION = "2.4.2";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -285,9 +285,14 @@ async function tryPin() {
   if (pinTyped.length < 4) return;
   const pin = pinTyped; $("#pinMsg").textContent = "…";
   try {
+    // Always unlock the newest saved data (never the copy read when the app opened).
+    await chain;
+    let encText = localStorage.getItem(K_ENC), lsRev = readRev();
+    try { const main = await idbGet("main"); if (main && main.enc && main.rev > lsRev) { encText = main.enc; localStorage.setItem(K_ENC, encText); localStorage.setItem(K_REV, String(main.rev)); log("unlock: used newer copy " + main.rev + " (localStorage had " + lsRev + ")"); } } catch (e) { }
+    if (encText) ENV = JSON.parse(encText);
     const r = await open(ENV, pin);
     const d = JSON.parse(r.text);
-    KEY = r.key; REV = readRev(); D = upgrade(d, localStorage.getItem(K_ENC)); pinTyped = "";
+    KEY = r.key; REV = readRev(); D = upgrade(d, encText); pinTyped = "";
     log("unlocked: " + cstr(counts(D)));
     save();
     start();
