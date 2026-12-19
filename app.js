@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.2.0";
+const APP_VERSION = "2.4.0";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -92,7 +92,7 @@ function fresh() {
       inc: [c("salary", "briefcase"), c("side", "star"), c("gift_in", "gift"), c("loans_in", "dollar"), c("other_in", "dots")]
     },
     places: [c("debts", "dollar"), c("personal", "user"), c("shopping", "cart"), c("ideas", "bulb"), c("work", "briefcase"), c("others", "dots")],
-    notes: [], reminders: [], tx: [], debts: [], savings: [], habits: []
+    notes: [], reminders: [], tx: [], debts: [], savings: [], habits: [], activity: []
   };
 }
 const FIXED = ["other", "other_in", "others", "debts", "loans", "loans_in"];
@@ -123,7 +123,7 @@ function shape(d) {
   const f = fresh();
   d.settings = Object.assign({}, f.settings, d.settings || {});
   d.settings.rates = Object.assign({}, f.settings.rates, d.settings.rates || {});
-  for (const k of ["notes", "reminders", "tx", "debts", "savings", "habits"]) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ["notes", "reminders", "tx", "debts", "savings", "habits", "activity"]) if (!Array.isArray(d[k])) d[k] = [];
   if (!d.cats) d.cats = f.cats; if (!d.places) d.places = f.places;
   return d;
 }
@@ -133,6 +133,7 @@ function upgrade(d, raw) {
   if (d.v < SCHEMA) {
     try { localStorage.setItem("pocket.backup.before-v" + SCHEMA, raw); } catch (e) { }
     for (let v = d.v + 1; v <= SCHEMA; v++) { d = MIGRATIONS[v](d); d.v = v; }
+    log("data upgraded to format " + SCHEMA);
     setTimeout(() => toast(t("updated_app")), 600);
   }
   return shape(d);
@@ -157,6 +158,50 @@ async function open(env, pin) {
 }
 
 /* ---------------- saving ---------------- */
+/* ---------------- second copy, earlier versions and log (IndexedDB) ---------------- */
+// Pocket keeps its data twice: in localStorage and in IndexedDB. It also keeps earlier versions,
+// so a lost or overwritten save can be brought back from Settings → Earlier versions.
+let dbp = null;
+function idbOpen() {
+  if (!dbp) dbp = new Promise((res, rej) => {
+    const r = indexedDB.open("pocket", 1);
+    r.onupgradeneeded = () => { const db = r.result; db.createObjectStore("kv"); db.createObjectStore("snaps", { keyPath: "id", autoIncrement: true }); db.createObjectStore("log", { keyPath: "id", autoIncrement: true }); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  return dbp;
+}
+function idbRun(store, mode, fn) {
+  return idbOpen().then(db => new Promise((res, rej) => {
+    const tr = db.transaction(store, mode), st = tr.objectStore(store); let out;
+    fn(st, v => { out = v; });
+    tr.oncomplete = () => res(out); tr.onerror = () => rej(tr.error); tr.onabort = () => rej(tr.error);
+  }));
+}
+const idbGet = k => idbRun("kv", "readonly", (st, set) => { const q = st.get(k); q.onsuccess = () => set(q.result); });
+const idbAll = store => idbRun(store, "readonly", (st, set) => { const q = st.getAll(); q.onsuccess = () => set(q.result || []); });
+const counts = d => ({ tx: d.tx.length, debts: d.debts.length, savings: d.savings.length, notes: d.notes.length, rem: d.reminders.length, habits: d.habits.length });
+const cstr = c => c ? Object.keys(c).map(k => k + " " + c[k]).join(", ") : "";
+function log(msg) {
+  idbRun("log", "readwrite", st => {
+    st.add({ at: Date.now(), msg });
+    const q = st.getAllKeys(); q.onsuccess = () => { const keys = q.result; for (let i = 0; i < keys.length - 300; i++) st.delete(keys[i]); };
+  }).catch(() => { });
+}
+function keepCopy(rev, payload, isEnc, c) {
+  idbRun("kv", "readwrite", st => st.put({ rev, enc: isEnc ? payload : null, plain: isEnc ? null : payload, at: Date.now(), c }, "main")).catch(e => log("idb main failed: " + e.message));
+  idbRun("snaps", "readwrite", st => {
+    const q = st.getAll();
+    q.onsuccess = () => {
+      const all = q.result || [], last = all[all.length - 1];
+      const fewer = last && last.c && Object.keys(c).some(k => c[k] < (last.c[k] || 0));
+      const item = { at: Date.now(), rev, enc: isEnc ? payload : null, plain: isEnc ? null : payload, c, v: APP_VERSION };
+      // a new version every 10 minutes, and always before something gets fewer (deleted or overwritten)
+      if (last && !fewer && Date.now() - last.at < 10 * 60e3) { item.id = last.id; st.put(item); } else st.add(item);
+      for (let i = 0; i < all.length - 80; i++) st.delete(all[i].id);
+    };
+  }).catch(e => log("idb snapshot failed: " + e.message));
+}
+
 let chain = Promise.resolve();
 // Every save bumps a counter. If another open copy of Pocket saved since this copy loaded,
 // this copy is out of date: it reloads instead of writing old data over newer data.
@@ -165,31 +210,43 @@ let REV = 0;
 const readRev = () => +localStorage.getItem(K_REV) || 0;
 function stale() { return D && readRev() !== REV; }
 let reloading = false;
-function reloadFresh() { if (reloading) return; reloading = true; clearTimeout(saveTimer); saveTimer = null; location.reload(); }
+function reloadFresh() { if (reloading) return; reloading = true; log("newer data saved by another copy: reloading"); clearTimeout(saveTimer); saveTimer = null; location.reload(); }
 function save() {
   if (!D || reloading) return;
   if (stale()) { reloadFresh(); return; }
   REV = REV + 1; localStorage.setItem(K_REV, String(REV));
-  const text = JSON.stringify(D);
+  const text = JSON.stringify(D), rev = REV, c = counts(D);
+  log("save " + rev + ": " + cstr(c));
   if (KEY) {
     const key = KEY, env = ENV;
-    chain = chain.then(() => seal(text, key, unb64(env.salt), env.len)).then(s => { localStorage.setItem(K_ENC, s); localStorage.removeItem(K_PLAIN); }).catch(e => toast("Save failed: " + e.message));
+    chain = chain.then(() => seal(text, key, unb64(env.salt), env.len)).then(s => { localStorage.setItem(K_ENC, s); localStorage.removeItem(K_PLAIN); keepCopy(rev, s, true, c); }).catch(e => { log("save failed: " + e.message); toast("Save failed: " + e.message); });
   } else {
-    try { localStorage.setItem(K_PLAIN, text); } catch (e) { toast("Save failed: " + e.message); }
+    try { localStorage.setItem(K_PLAIN, text); } catch (e) { log("save failed: " + e.message); toast("Save failed: " + e.message); }
+    keepCopy(rev, text, false, c);
   }
 }
 let saveTimer = null;
 const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => { saveTimer = null; save(); }, 400); };
 const flush = () => { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; save(); } };
 
-function boot() {
-  REV = readRev();
+async function boot() {
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
+  // If the IndexedDB copy is newer than localStorage, localStorage lost a save: put the newer copy back.
+  let main = null; try { main = await idbGet("main"); } catch (e) { log("idb read failed: " + e.message); }
+  const lsRev = readRev();
+  log("open " + APP_VERSION + " · saved " + lsRev + " · copy " + (main ? main.rev + " (" + cstr(main.c) + ")" : "none") + " · " + (localStorage.getItem(K_ENC) ? "locked" : localStorage.getItem(K_PLAIN) ? "plain" : "empty") + (navigator.standalone ? " · home screen" : " · browser"));
+  if (main && main.rev > lsRev && (main.enc || main.plain)) {
+    if (main.enc) { localStorage.setItem(K_ENC, main.enc); localStorage.removeItem(K_PLAIN); } else { localStorage.setItem(K_PLAIN, main.plain); localStorage.removeItem(K_ENC); }
+    localStorage.setItem(K_REV, String(main.rev));
+    log("restored newer copy " + main.rev + " (localStorage had " + lsRev + ")");
+    setTimeout(() => toast(t("recovered")), 900);
+  }
+  REV = readRev();
   const enc = localStorage.getItem(K_ENC);
   if (enc) { try { ENV = JSON.parse(enc); } catch (e) { ENV = null; } if (ENV) return lockScreen(); }
   const raw = localStorage.getItem(K_PLAIN);
   if (raw) {
-    try { D = upgrade(JSON.parse(raw), raw); }
+    try { D = upgrade(JSON.parse(raw), raw); log("loaded: " + cstr(counts(D))); }
     catch (e) { // never overwrite data that could not be read: keep it aside so it can be recovered
       try { localStorage.setItem("pocket.unreadable." + Date.now(), raw); } catch (x) { }
       document.getElementById("app").innerHTML = `<div class="lock"><div class="t">Pocket could not read its data.</div><div class="s" style="text-align:center">Nothing was deleted. Please tell Claude: ${esc(e.message)}</div></div>`;
@@ -197,6 +254,7 @@ function boot() {
     }
   }
   if (!D) {
+    log("no saved data found: starting empty");
     const v1 = localStorage.getItem(K_V1);
     if (v1) { try { D = fromV1(JSON.parse(v1)); localStorage.setItem("pocket.backup.v1", v1); } catch (e) { D = null; } }
     if (!D) D = fresh();
@@ -210,6 +268,7 @@ function start() { render(); updateRates(); }
 /* ---------------- lock screen ---------------- */
 let pinTyped = "", hiddenAt = 0;
 function lockScreen(msg) {
+  if (D) log("locked");
   D = null; KEY = null; pinTyped = ""; closeSheet();
   document.getElementById("app").innerHTML = `<div class="lock" id="lock">
     <div class="ico dark">${svg("lock")}</div>
@@ -229,6 +288,7 @@ async function tryPin() {
     const r = await open(ENV, pin);
     const d = JSON.parse(r.text);
     KEY = r.key; REV = readRev(); D = upgrade(d, localStorage.getItem(K_ENC)); pinTyped = "";
+    log("unlocked: " + cstr(counts(D)));
     save();
     start();
   } catch (e) {
@@ -253,6 +313,11 @@ function drawSheet() {
   v.querySelectorAll("input, textarea").forEach((i, k) => { i.setAttribute("autocomplete", "off"); i.setAttribute("autocorrect", "off"); i.setAttribute("name", "f" + k + "_" + uid()); if (i.hasAttribute("value")) i.value = i.getAttribute("value"); else if (i.tagName === "INPUT") i.value = ""; });
 }
 function closeSheet() { const v = $("#veil"); if (v) v.remove(); SHEET = null; }
+
+/* ---------------- history of actions ---------------- */
+// Every change is written down: what, when and the main details. Kept inside the (encrypted) data.
+function act(k, d) { D.activity.push({ at: Date.now(), k, d: d || "" }); if (D.activity.length > 2000) D.activity.splice(0, D.activity.length - 2000); }
+const txLine = x => [fmt(x.amount) + (x.cur && x.cur !== "AMD" ? " (" + fmtCur(x.orig, x.cur) + ")" : ""), catName(catOf(x.cat)), x.note].filter(Boolean).join(" · ");
 
 /* ---------------- money math ---------------- */
 const allCats = () => D.cats.exp.concat(D.cats.inc);
@@ -525,6 +590,7 @@ function scrSavings() {
 function scrSettings() {
   const s = D.settings, others = Object.keys(CURS).filter(c => c !== "AMD");
   return `<div class="body sub">${topBack(t("today"))}<h1 class="h1">${esc(t("settings"))}</h1>
+    <div class="list"><button class="row" data-a="go" data-v="activity"><span class="ico dark">${svg("clock")}</span><span class="t grow">${esc(t("activity"))}</span>${svg("chev", 2)}</button></div>
     <div class="label">${esc(t("language"))}</div>
     <div class="seg"><button class="${s.lang === "en" ? "on" : ""}" data-a="lang" data-v="en">English</button><button class="${s.lang === "hy" ? "on" : ""}" data-a="lang" data-v="hy">Հայերեն</button></div>
     <div class="label">${esc(t("money"))}</div>
@@ -540,11 +606,41 @@ function scrSettings() {
     <div class="hint">${esc(t("pin_hint"))}</div>
     <div class="label">${esc(t("backup"))}</div>
     <div class="list"><button class="row" data-a="backup"><span class="t grow">${esc(t("save_backup"))}</span><span class="s">${esc(t("last_backup", { d: s.lastBackup ? dayLabel(ds(new Date(s.lastBackup))) : t("never") }))}</span></button>
-      <button class="row" data-a="restore"><span class="t grow">${esc(t("restore_backup"))}</span>${svg("chev", 2)}</button></div>
+      <button class="row" data-a="restore"><span class="t grow">${esc(t("restore_backup"))}</span>${svg("chev", 2)}</button>
+      <button class="row" data-a="go" data-v="snaps"><span class="t grow">${esc(t("earlier_versions"))}</span>${svg("chev", 2)}</button></div>
     <div class="hint">${esc(t("stays_on_phone"))}</div>
     <div class="list"><button class="row" data-a="wipe" style="justify-content:center"><span class="t danger">${esc(t("delete_all"))}</span></button></div>
-    <div class="hint" style="text-align:center">${esc(t("version", { v: APP_VERSION }))}</div>
+    <div class="hint" style="text-align:center">${esc(t("version", { v: APP_VERSION }))} · <button class="linkbtn" style="font-size:13px;padding:4px" data-a="go" data-v="log">${esc(t("storage_log"))}</button></div>
     <input type="file" id="restoreFile" accept=".json,application/json,text/plain" hidden></div>`;
+}
+
+function scrSnaps() {
+  setTimeout(() => idbAll("snaps").then(list => {
+    const el = $("#snaps"); if (!el) return;
+    list = list.slice().reverse();
+    el.innerHTML = list.length ? `<div class="list">${list.map(x => { const d = new Date(x.at); return `<button class="row" data-a="snapRestore" data-id="${x.id}"><div class="grow"><div class="t">${esc(dayLabel(ds(d)) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()))}</div><div class="s">${esc(snapLine(x.c))}</div></div>${svg("chev", 2)}</button>`; }).join("")}</div>` : `<div class="card empty">${esc(t("no_versions"))}</div>`;
+  }).catch(e => { const el = $("#snaps"); if (el) el.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; }), 0);
+  return `<div class="body sub">${topBack(t("settings"))}<h1 class="h1">${esc(t("earlier_versions"))}</h1><div class="hint">${esc(t("versions_hint"))}</div><div id="snaps"><div class="card empty">…</div></div></div>`;
+}
+const ACT_GROUP = k => /_(exp|inc)$/.test(k) || /budget/.test(k) || /_cat$/.test(k) ? "money" : /note|place/.test(k) ? "notes" : /rem/.test(k) ? "rem" : /debt/.test(k) ? "debts" : /sav/.test(k) ? "sav" : /habit/.test(k) ? "habits" : "other";
+const ACT_ICON = { money: "wallet", notes: "notes", rem: "clock", debts: "dollar", sav: "trend", habits: "check", other: "gear" };
+function scrActivity() {
+  const f = UI.actFilter || "all";
+  const list = D.activity.slice().reverse().filter(a => f === "all" || ACT_GROUP(a.k) === f).slice(0, 400);
+  const days = {}; list.forEach(a => { const d = ds(new Date(a.at)); (days[d] = days[d] || []).push(a); });
+  const filters = [["all", t("all")], ["money", t("money")], ["debts", t("debts")], ["sav", t("savings")], ["notes", t("notes")], ["rem", t("reminders")], ["habits", t("habits")]];
+  return `<div class="body sub">${topBack(t("settings"))}<h1 class="h1">${esc(t("activity"))}</h1>
+    <div class="chips" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px">${filters.map(([k, n]) => `<button class="chip ${f === k ? "on" : ""}" data-a="actFilter" data-v="${k}" style="flex:none">${esc(n)}</button>`).join("")}</div>
+    ${Object.keys(days).length ? Object.keys(days).map(d => `<div class="label">${esc(dayLabel(d))}</div><div class="list">${days[d].map(a => { const g = ACT_GROUP(a.k), tm = new Date(a.at); return `<div class="row"><span class="ico">${svg(ACT_ICON[g])}</span><div class="grow"><div class="t">${esc(L().act[a.k] || STR.en.act[a.k] || a.k)}</div>${a.d ? `<div class="s">${esc(a.d)}</div>` : ""}</div><span class="s num">${pad2(tm.getHours())}:${pad2(tm.getMinutes())}</span></div>`; }).join("")}</div>`).join("") : `<div class="card empty">${esc(t("no_activity"))}</div>`}
+  </div>`;
+}
+function snapLine(c) { if (!c) return ""; return [[c.tx, "sl_tx"], [c.debts, "sl_debts"], [c.savings, "sl_sav"], [c.notes, "sl_notes"], [c.rem, "sl_rem"], [c.habits, "sl_hab"]].map(([n, k]) => t(k, { n })).join(" · "); }
+function scrLog() {
+  setTimeout(() => idbAll("log").then(list => {
+    const el = $("#logl"); if (!el) return;
+    el.textContent = list.slice(-150).reverse().map(x => { const d = new Date(x.at); return ds(d).slice(5) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds()) + "  " + x.msg; }).join("\n") || "—";
+  }), 0);
+  return `<div class="body sub">${topBack(t("settings"))}<h1 class="h1">${esc(t("storage_log"))}</h1><div class="hint">${esc(t("log_hint"))}</div><pre id="logl" class="card" style="font-size:11px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;margin:0">…</pre></div>`;
 }
 
 let NEWCAT = { name: "", icon: "star" };
@@ -575,7 +671,7 @@ function render() {
   let html;
   if (top) {
     const [v, id] = top;
-    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "debt" ? scrDebt(id) : v === "savings" ? scrSavings() : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
+    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "savings" ? scrSavings() : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
   } else {
     html = { today: scrToday, notes: scrNotes, rem: scrRem, money: scrMoney, habits: scrHabits }[UI.tab]() +
       `<button class="fab" data-a="fab" aria-label="${esc(t("add"))}">${svg("plus", 2.4)}</button>` + tabbar();
@@ -585,7 +681,13 @@ function render() {
 function go(v, id) { UI.stack.push([v, id]); render(); window.scrollTo(0, 0); }
 function pop() {
   const top = UI.stack.pop();
-  if (top && top[0] === "note") { const n = D.notes.find(x => x.id === top[1]); if (n && !n.title.trim() && !n.body.trim() && !(n.items && n.items.some(i => i.text.trim()))) D.notes = D.notes.filter(x => x !== n); save(); }
+  if (top && top[0] === "note") {
+    const n = D.notes.find(x => x.id === top[1]);
+    if (n && !n.title.trim() && !n.body.trim() && !(n.items && n.items.some(i => i.text.trim()))) D.notes = D.notes.filter(x => x !== n);
+    else if (n && n.fresh) { delete n.fresh; act("add_note", n.title || t("untitled")); }
+    else if (n && n.edited) { delete n.edited; act("edit_note", n.title || t("untitled")); }
+    save();
+  }
   render(); window.scrollTo(0, 0);
 }
 
@@ -647,15 +749,18 @@ function qaSave() {
     Object.assign(x, { kind: q.kind, amount: Math.round(amd * 100) / 100, cur: q.cur, orig: q.cur === "AMD" ? null : a, cat: q.cat || (q.kind === "exp" ? "other" : "other_in"), note: q.note.trim(), date: q.date || today() });
     if (!old) D.tx.push(x);
     if (!old) { UI.month = null; }
+    act((old ? "edit_" : "add_") + x.kind, txLine(x) + (x.date !== today() ? " · " + shortDay(x.date) : ""));
   } else if (q.kind === "note") {
     if (!q.title.trim() && !q.body.trim()) { closeSheet(); return; }
     D.notes.push({ id: uid(), title: q.title.trim(), body: q.body, items: null, place: q.place, pinned: false, at: Date.now() });
+    act("add_note", q.title.trim() || q.body.trim().slice(0, 40));
   } else {
     if (!q.text.trim()) { toast(t("enter_text")); return; }
     const old = q.editId && D.reminders.find(x => x.id === q.editId);
     const r = old || { id: uid(), done: false, doneAt: null };
     Object.assign(r, { text: q.text.trim(), date: q.rdate || "", time: q.rdate ? q.rtime || "" : "", rep: q.rdate ? q.rep : "none" });
     if (!old) D.reminders.push(r);
+    act(old ? "edit_rem" : "add_rem", r.text + (r.date ? " · " + remDueLabel(r) : ""));
   }
   save(); closeSheet(); render(); toast(t("saved"));
 }
@@ -782,6 +887,7 @@ function restoreData(d) {
   if (!confirm(t("restore_confirm"))) return;
   const keepLang = D.settings.lang;
   D = upgrade(d, JSON.stringify(d)); if (!D.settings.lang) D.settings.lang = keepLang;
+  act("restore", cstr(counts(D)));
   save(); closeSheet(); UI.stack = []; UI.tab = "today"; render(); toast(t("restored"));
 }
 async function onRestoreFile(file) {
@@ -823,8 +929,8 @@ const A = {
   // money
   month: (el) => { const [y, m] = (UI.month || curMonth()).split("-").map(Number); const d = new Date(y, m - 1 + Number(el.dataset.v), 1); const k = ds(d).slice(0, 7); UI.month = k >= curMonth() ? null : k; render(); },
   budget: () => openSheet(sheetBudget),
-  budgetSave: () => { const v = amt($("#bAmt").value); if (v <= 0) { toast(t("enter_amount")); return; } D.settings.budgets[UI.month || curMonth()] = Math.round(v); save(); closeSheet(); render(); },
-  budgetDel: () => { delete D.settings.budgets[UI.month || curMonth()]; save(); closeSheet(); render(); },
+  budgetSave: () => { const v = amt($("#bAmt").value); if (v <= 0) { toast(t("enter_amount")); return; } D.settings.budgets[UI.month || curMonth()] = Math.round(v); act("set_budget", monthName(UI.month || curMonth()) + " · " + fmt(v)); save(); closeSheet(); render(); },
+  budgetDel: () => { delete D.settings.budgets[UI.month || curMonth()]; act("del_budget", monthName(UI.month || curMonth())); save(); closeSheet(); render(); },
   editTx: (el) => { const x = D.tx.find(y => y.id === el.dataset.id); if (x) openAdd(x.kind, { tx: x }); },
   // quick add
   qaKind: (el) => { QA.kind = el.dataset.v; QA.cat = null; QA.allCats = false; drawSheet(); },
@@ -837,7 +943,8 @@ const A = {
   qaSave: () => qaSave(),
   qaDelete: () => {
     const isRem = QA.kind === "rem"; if (!confirm(t(isRem ? "delete_rem" : "delete_tx"))) return;
-    if (isRem) D.reminders = D.reminders.filter(x => x.id !== QA.editId); else D.tx = D.tx.filter(x => x.id !== QA.editId);
+    if (isRem) { const r = D.reminders.find(x => x.id === QA.editId); act("del_rem", r ? r.text : ""); D.reminders = D.reminders.filter(x => x.id !== QA.editId); }
+    else { const x = D.tx.find(y => y.id === QA.editId); if (x) act("del_" + x.kind, txLine(x)); D.tx = D.tx.filter(x => x.id !== QA.editId); }
     save(); closeSheet(); render(); toast(t("deleted"));
   },
   ics: () => { const r = D.reminders.find(x => x.id === QA.editId); if (r) ics(r); },
@@ -848,17 +955,17 @@ const A = {
     const r = D.reminders.find(x => x.id === el.dataset.id); if (!r) return;
     if (!r.done && r.rep && r.rep !== "none" && r.date) {
       let d = r.date; const step = s => r.rep === "day" ? addDays(s, 1) : r.rep === "week" ? addDays(s, 7) : (() => { const x = parseD(s); const day = x.getDate(); x.setDate(1); x.setMonth(x.getMonth() + 1); x.setDate(Math.min(day, new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate())); return ds(x); })();
-      d = step(d); while (d < today()) d = step(d); r.date = d; r.lastDone = Date.now();
+      d = step(d); while (d < today()) d = step(d); r.date = d; r.lastDone = Date.now(); act("rem_done", r.text);
       save(); render(); toast(t("next_on", { d: remDueLabel(r) })); return;
     }
-    r.done = !r.done; r.doneAt = r.done ? Date.now() : null; save(); render();
+    r.done = !r.done; r.doneAt = r.done ? Date.now() : null; act(r.done ? "rem_done" : "rem_undone", r.text); save(); render();
   },
   // notes
   editPlaces: () => { UI.catSeg = "places"; go("cats"); },
   openPlace: (el) => el.dataset.id === "debts" ? go("debts") : go("place", el.dataset.id),
   openNote: (el) => go("note", el.dataset.id),
-  newNote: (el) => { const n = { id: uid(), title: "", body: "", items: null, place: el.dataset.v || "personal", pinned: false, at: Date.now() }; D.notes.push(n); go("note", n.id); setTimeout(() => { const f = $('[data-i="title"]'); if (f) f.focus(); }, 50); },
-  delNote: () => { const id = UI.stack[UI.stack.length - 1][1]; if (!confirm(t("delete_note"))) return; D.notes = D.notes.filter(n => n.id !== id); UI.stack.pop(); save(); render(); toast(t("deleted")); },
+  newNote: (el) => { const n = { id: uid(), title: "", body: "", items: null, place: el.dataset.v || "personal", pinned: false, at: Date.now(), fresh: true }; D.notes.push(n); go("note", n.id); setTimeout(() => { const f = $('[data-i="title"]'); if (f) f.focus(); }, 50); },
+  delNote: () => { const id = UI.stack[UI.stack.length - 1][1]; if (!confirm(t("delete_note"))) return; const nn = D.notes.find(n => n.id === id); if (nn && !nn.fresh) act("del_note", nn.title || t("untitled")); D.notes = D.notes.filter(n => n.id !== id); UI.stack.pop(); save(); render(); toast(t("deleted")); },
   noteList: () => { const n = curNote(); if (n.items) { n.body = n.items.map(i => i.text).filter(Boolean).join("\n"); n.items = null; } else { n.items = n.body.split("\n").map(s => s.replace(/^\s*[-•*]\s*(\[.?\]\s*)?/, "").trim()).filter(Boolean).map(text => ({ text, done: false })); n.body = ""; } n.at = Date.now(); save(); render(); },
   notePin: () => { const n = curNote(); n.pinned = !n.pinned; save(); render(); },
   notePlace: (el) => { const n = curNote(); n.place = el.dataset.v; save(); render(); },
@@ -868,9 +975,9 @@ const A = {
   newHabit: () => { HB = { id: null, name: "", per: 7 }; openSheet(sheetHabit); setTimeout(() => { const f = $("#hName"); if (f) f.focus(); }, 280); },
   editHabit: (el) => { const h = D.habits.find(x => x.id === el.dataset.id); HB = { id: h.id, name: h.name, per: h.per }; openSheet(sheetHabit); },
   hbPer: (el) => { HB.name = $("#hName").value; HB.per = +el.dataset.v; drawSheet(); },
-  hbSave: () => { const name = $("#hName").value.trim(); if (!name) return; if (HB.id) Object.assign(D.habits.find(x => x.id === HB.id), { name, per: HB.per }); else D.habits.push({ id: uid(), name, per: HB.per, log: {} }); save(); closeSheet(); render(); },
-  hbDel: () => { if (!confirm(t("delete_habit"))) return; D.habits = D.habits.filter(x => x.id !== HB.id); save(); closeSheet(); render(); },
-  habitTick: (el) => { const h = D.habits.find(x => x.id === el.dataset.id), d = today(); if (h.log[d]) delete h.log[d]; else h.log[d] = 1; save(); render(); },
+  hbSave: () => { const name = $("#hName").value.trim(); if (!name) return; if (HB.id) Object.assign(D.habits.find(x => x.id === HB.id), { name, per: HB.per }); else D.habits.push({ id: uid(), name, per: HB.per, log: {} }); act(HB.id ? "edit_habit" : "add_habit", name); save(); closeSheet(); render(); },
+  hbDel: () => { if (!confirm(t("delete_habit"))) return; act("del_habit", HB.name); D.habits = D.habits.filter(x => x.id !== HB.id); save(); closeSheet(); render(); },
+  habitTick: (el) => { const h = D.habits.find(x => x.id === el.dataset.id), d = today(); if (h.log[d]) delete h.log[d]; else h.log[d] = 1; act(h.log[d] ? "habit_done" : "habit_undone", h.name); save(); render(); },
   // debts
   newDebt: () => { DB = { id: null, dir: "in", name: "", amount: "", note: "", date: today(), count: true }; openSheet(sheetDebt); setTimeout(() => { const f = $("#dbName"); if (f) f.focus(); }, 280); },
   openDebt: (el) => go("debt", el.dataset.id),
@@ -879,17 +986,17 @@ const A = {
   toggleCount: () => { const o = MV && SHEET && SHEET.render === sheetMove ? MV : DB; o.count = !o.count; drawSheet(); },
   dbSave: () => {
     if (!DB.name.trim()) { const f = $("#dbName"); if (f) f.focus(); return; }
-    if (DB.id) { const x = D.debts.find(y => y.id === DB.id); x.name = DB.name.trim(); x.note = DB.note.trim(); save(); closeSheet(); render(); return; }
+    if (DB.id) { const x = D.debts.find(y => y.id === DB.id); x.name = DB.name.trim(); x.note = DB.note.trim(); act("edit_debt", x.name); save(); closeSheet(); render(); return; }
     const a = amt(DB.amount); if (a <= 0) { toast(t("enter_amount")); return; }
     const x = { id: uid(), dir: DB.dir, name: DB.name.trim(), note: DB.note.trim(), date: DB.date || today(), moves: [], done: false, doneAt: null };
     const m = { id: uid(), date: x.date, amt: a, note: "", start: true }; x.moves.push(m);
     if (DB.count) debtTx(x, m);
-    recalc(x); D.debts.push(x); save(); closeSheet(); render(); toast(t("saved"));
+    recalc(x); D.debts.push(x); act(x.dir === "in" ? "debt_in_start" : "debt_out_start", x.name + " · " + fmt(a) + (x.note ? " · " + x.note : "")); save(); closeSheet(); render(); toast(t("saved"));
   },
   dbDel: () => {
     const x = D.debts.find(y => y.id === DB.id), n = D.tx.filter(z => z.debt === x.id).length;
     if (!confirm(n ? t("delete_debt_money", { n }) : t("delete_debt"))) return;
-    D.tx = D.tx.filter(z => z.debt !== x.id); D.debts = D.debts.filter(y => y !== x);
+    act("del_debt", x.name + " · " + fmt(x.amount)); D.tx = D.tx.filter(z => z.debt !== x.id); D.debts = D.debts.filter(y => y !== x);
     save(); closeSheet(); if (UI.stack.length && UI.stack[UI.stack.length - 1][0] === "debt") UI.stack.pop(); render(); toast(t("deleted"));
   },
   moveAdd: (el) => { MV = { debt: UI.stack[UI.stack.length - 1][1], kind: el.dataset.v, amount: "", note: "", date: today(), count: true }; openSheet(sheetMove); setTimeout(() => { const f = $("#mvAmt"); if (f) f.focus(); }, 280); },
@@ -901,12 +1008,12 @@ const A = {
     const m = { id: uid(), date: MV.date || today(), amt: MV.kind === "more" ? a : -a, note: MV.note.trim() };
     x.moves.push(m); x.moves.sort((p, q) => (p.start ? -1 : q.start ? 1 : p.date.localeCompare(q.date)));
     if (MV.count) debtTx(x, m);
-    recalc(x); save(); closeSheet(); render(); toast(t("saved"));
+    recalc(x); act("debt_" + x.dir + "_" + MV.kind, x.name + " · " + fmt(a) + " · " + t("left_n", { a: fmt(x.amount) })); save(); closeSheet(); render(); toast(t("saved"));
   },
   moveTap: (el) => {
     const x = D.debts.find(y => y.id === UI.stack[UI.stack.length - 1][1]), m = x.moves.find(z => z.id === el.dataset.id);
     if (!m || !confirm(t("delete_move", { a: fmt(Math.abs(m.amt)) }))) return;
-    x.moves = x.moves.filter(z => z !== m); D.tx = D.tx.filter(z => z.move !== m.id);
+    act("del_debt_entry", x.name + " · " + fmt(Math.abs(m.amt))); x.moves = x.moves.filter(z => z !== m); D.tx = D.tx.filter(z => z.move !== m.id);
     if (!x.moves.length) { D.debts = D.debts.filter(y => y !== x); UI.stack.pop(); } else { if (m.start) x.moves[0].start = true; recalc(x); }
     save(); render(); toast(t("deleted"));
   },
@@ -922,9 +1029,9 @@ const A = {
     if (!SV.name.trim() || amd < 0 || (fx && amt(SV.orig) <= 0)) { toast(t("enter_amount")); return; }
     const x = SV.id ? D.savings.find(y => y.id === SV.id) : { id: uid(), at: Date.now() };
     Object.assign(x, { g: SV.g, name: SV.name.trim(), detail: SV.g === "goal" ? "" : SV.detail.trim(), amd: Math.round(amd), cur: fx ? SV.cur : "AMD", orig: fx ? amt(SV.orig) : null, rate: SV.g === "dep" ? num(SV.rate) : null, start: SV.g === "dep" ? SV.start || "" : "", ends: SV.g === "dep" ? SV.ends : "", target: SV.g === "goal" ? amt(SV.target) : null, upd: Date.now() });
-    if (!SV.id) D.savings.push(x); save(); closeSheet(); render();
+    if (!SV.id) D.savings.push(x); act(SV.id ? "edit_sav" : "add_sav", x.name + " · " + (fx && x.cur !== "AMD" ? fmtCur(x.orig, x.cur) + " ≈ " : "") + fmt(x.amd)); save(); closeSheet(); render();
   },
-  delSaving: (el) => { if (!confirm(t("delete_saving"))) return; D.savings = D.savings.filter(y => y.id !== el.dataset.id); if (!D.savings.length) UI.savEdit = false; save(); closeSheet(); render(); },
+  delSaving: (el) => { if (!confirm(t("delete_saving"))) return; const sx = D.savings.find(y => y.id === el.dataset.id); if (sx) act("del_sav", sx.name + " · " + fmt(sx.amd)); D.savings = D.savings.filter(y => y.id !== el.dataset.id); if (!D.savings.length) UI.savEdit = false; save(); closeSheet(); render(); },
   // settings
   lang: (el) => { D.settings.lang = el.dataset.v; save(); render(); },
   curToggle: (el) => { const c = el.dataset.v, a = D.settings.curs; if (a.includes(c)) a.splice(a.indexOf(c), 1); else a.push(c); save(); render(); },
@@ -937,13 +1044,24 @@ const A = {
       if (p1 !== p2) { err.textContent = t("pins_differ"); return; }
       const salt = crypto.getRandomValues(new Uint8Array(16));
       KEY = await deriveKey(p1, salt); ENV = { salt: b64(salt), len: p1.length };
-      save(); await chain; closeSheet(); render(); toast(t("pin_on"));
+      act("pin_on"); save(); await chain; closeSheet(); render(); toast(t("pin_on"));
     } else {
       try { await open(JSON.parse(localStorage.getItem(K_ENC)), p1); } catch (e) { err.textContent = t("wrong_pin"); return; }
-      await chain; KEY = null; ENV = null; save(); localStorage.removeItem(K_ENC); closeSheet(); render(); toast(t("pin_off"));
+      await chain; KEY = null; ENV = null; act("pin_off"); save(); localStorage.removeItem(K_ENC); closeSheet(); render(); toast(t("pin_off"));
     }
   },
   backup: () => backup(),
+  actFilter: (el) => { UI.actFilter = el.dataset.v; render(); },
+  snapRestore: async (el) => {
+    const list = await idbAll("snaps"), x = list.find(y => y.id === +el.dataset.id); if (!x) return;
+    let d;
+    try {
+      if (x.plain) d = JSON.parse(x.plain);
+      else if (KEY) { const env = JSON.parse(x.enc); const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(env.iv) }, KEY, unb64(env.ct)); d = JSON.parse(new TextDecoder().decode(pt)); }
+      else { RESTORE = JSON.parse(x.enc); openSheet(sheetRestorePin); return; }
+    } catch (e) { toast(t("wrong_pin")); return; }
+    log("restoring earlier version " + x.rev); restoreData(d);
+  },
   restore: () => $("#restoreFile").click(),
   restorePin: async () => { try { const r = await open(RESTORE, $("#rpin").value); RESTORE = null; restoreData(JSON.parse(r.text)); } catch (e) { $("#pinErr").textContent = t("wrong_pin"); } },
   wipe: () => { if (!confirm(t("delete_all_confirm"))) return; wipeAll(); },
@@ -954,13 +1072,13 @@ const A = {
     const name = NEWCAT.name.trim(); if (!name) { const f = $('[data-i="newcat"]'); if (f) f.focus(); return; }
     const c = { id: uid(), name, icon: NEWCAT.icon };
     if (UI.catSeg === "places") D.places.splice(D.places.length - 1, 0, c); else D.cats[UI.catSeg].splice(D.cats[UI.catSeg].length - 1, 0, c);
-    NEWCAT = { name: "", icon: "star" }; save(); render(); toast(t("saved"));
+    act(UI.catSeg === "places" ? "add_place" : "add_cat", name); NEWCAT = { name: "", icon: "star" }; save(); render(); toast(t("saved"));
   },
   delCat: (el) => {
     const id = el.dataset.id, seg = UI.catSeg, list = seg === "places" ? D.places : D.cats[seg], c = list.find(x => x.id === id);
     if (!c || FIXED.includes(id)) { toast(t("cant_delete")); return; }
     if (!confirm(t("delete_cat", { n: catName(c) }))) return;
-    list.splice(list.indexOf(c), 1);
+    list.splice(list.indexOf(c), 1); act(seg === "places" ? "del_place" : "del_cat", catName(c));
     if (seg === "places") D.notes.forEach(n => { if (n.place === id) n.place = "others"; });
     else D.tx.forEach(x => { if (x.cat === id) x.cat = seg === "exp" ? "other" : "other_in"; });
     save(); render();
@@ -974,6 +1092,8 @@ const A = {
 function curNote() { return D.notes.find(n => n.id === UI.stack[UI.stack.length - 1][1]); }
 function wipeAll() {
   Object.keys(localStorage).filter(k => k.startsWith("pocket.")).forEach(k => localStorage.removeItem(k));
+  for (const st of ["kv", "snaps"]) idbRun(st, "readwrite", x => x.clear()).catch(() => { });
+  log("all data deleted by the user");
   const lang = D ? D.settings.lang : "en"; KEY = null; ENV = null; REV = 0; D = fresh(); D.settings.lang = lang; UI.stack = []; UI.tab = "today"; save(); closeSheet(); render(); toast(t("deleted"));
 }
 
@@ -995,7 +1115,7 @@ document.addEventListener("input", e => {
   if (i === "newcat") { NEWCAT.name = el.value; return; }
   const n = curNote(); if (!n) return;
   if (i === "title") n.title = el.value; else if (i === "body") n.body = el.value; else if (i === "item") n.items[+el.dataset.n].text = el.value;
-  n.at = Date.now(); saveSoon();
+  n.at = Date.now(); n.edited = true; saveSoon();
 });
 document.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.id === "newItem") { const v = e.target.value.trim(); if (!v) return; const n = curNote(); n.items.push({ text: v, done: false }); n.at = Date.now(); save(); render(); const f = $("#newItem"); if (f) f.focus(); }
