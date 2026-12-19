@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.1.1";
+const APP_VERSION = "2.1.2";
 const SCHEMA = 2; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -148,7 +148,18 @@ async function open(env, pin) {
 
 /* ---------------- saving ---------------- */
 let chain = Promise.resolve();
+// Every save bumps a counter. If another open copy of Pocket saved since this copy loaded,
+// this copy is out of date: it reloads instead of writing old data over newer data.
+const K_REV = "pocket.rev";
+let REV = 0;
+const readRev = () => +localStorage.getItem(K_REV) || 0;
+function stale() { return D && readRev() !== REV; }
+let reloading = false;
+function reloadFresh() { if (reloading) return; reloading = true; clearTimeout(saveTimer); saveTimer = null; location.reload(); }
 function save() {
+  if (!D || reloading) return;
+  if (stale()) { reloadFresh(); return; }
+  REV = REV + 1; localStorage.setItem(K_REV, String(REV));
   const text = JSON.stringify(D);
   if (KEY) {
     const key = KEY, env = ENV;
@@ -158,9 +169,11 @@ function save() {
   }
 }
 let saveTimer = null;
-const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); };
+const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => { saveTimer = null; save(); }, 400); };
+const flush = () => { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; save(); } };
 
 function boot() {
+  REV = readRev();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
   const enc = localStorage.getItem(K_ENC);
   if (enc) { try { ENV = JSON.parse(enc); } catch (e) { ENV = null; } if (ENV) return lockScreen(); }
@@ -205,7 +218,7 @@ async function tryPin() {
   try {
     const r = await open(ENV, pin);
     const d = JSON.parse(r.text);
-    KEY = r.key; D = upgrade(d, localStorage.getItem(K_ENC)); pinTyped = "";
+    KEY = r.key; REV = readRev(); D = upgrade(d, localStorage.getItem(K_ENC)); pinTyped = "";
     save();
     start();
   } catch (e) {
@@ -214,8 +227,9 @@ async function tryPin() {
   }
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { hiddenAt = Date.now(); if (D) { clearTimeout(saveTimer); save(); } }
-  else if (KEY && Date.now() - hiddenAt > 60000) chain.then(() => lockScreen());
+  if (document.hidden) { hiddenAt = Date.now(); flush(); return; }
+  if (stale()) return reloadFresh();
+  if (KEY && Date.now() - hiddenAt > 60000) chain.then(() => lockScreen());
 });
 
 /* ---------------- toast & sheets ---------------- */
@@ -741,6 +755,7 @@ async function updateRates() {
     const r = await fetch("https://open.er-api.com/v6/latest/AMD"); if (!r.ok) return;
     const j = await r.json(); if (!j || !j.rates || !D) return;
     for (const c of Object.keys(CURS)) if (c !== "AMD" && j.rates[c] > 0) { const v = 1 / j.rates[c]; D.settings.rates[c] = v >= 100 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100; }
+    if (stale()) return;
     D.settings.ratesAt = Date.now(); save();
     if (UI.stack.length && UI.stack[UI.stack.length - 1][0] === "settings") render();
   } catch (e) { /* offline or blocked: keep saved rates */ }
@@ -839,7 +854,7 @@ const A = {
       save(); await chain; closeSheet(); render(); toast(t("pin_on"));
     } else {
       try { await open(JSON.parse(localStorage.getItem(K_ENC)), p1); } catch (e) { err.textContent = t("wrong_pin"); return; }
-      await chain; KEY = null; ENV = null; localStorage.setItem(K_PLAIN, JSON.stringify(D)); localStorage.removeItem(K_ENC); closeSheet(); render(); toast(t("pin_off"));
+      await chain; KEY = null; ENV = null; save(); localStorage.removeItem(K_ENC); closeSheet(); render(); toast(t("pin_off"));
     }
   },
   backup: () => backup(),
@@ -874,7 +889,7 @@ function curNote() { return D.notes.find(n => n.id === UI.stack[UI.stack.length 
 function dbRead() { DB.name = $("#dbName").value; DB.amount = $("#dbAmt").value; DB.note = $("#dbNote").value; DB.date = $("#dbDate").value; }
 function wipeAll() {
   Object.keys(localStorage).filter(k => k.startsWith("pocket.")).forEach(k => localStorage.removeItem(k));
-  const lang = D ? D.settings.lang : "en"; KEY = null; ENV = null; D = fresh(); D.settings.lang = lang; UI.stack = []; UI.tab = "today"; save(); closeSheet(); render(); toast(t("deleted"));
+  const lang = D ? D.settings.lang : "en"; KEY = null; ENV = null; REV = 0; D = fresh(); D.settings.lang = lang; UI.stack = []; UI.tab = "today"; save(); closeSheet(); render(); toast(t("deleted"));
 }
 
 document.addEventListener("click", e => {
@@ -900,7 +915,9 @@ document.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.dataset.i === "newcat") A.addCat();
 });
 document.addEventListener("change", e => { if (e.target.id === "restoreFile" && e.target.files[0]) { onRestoreFile(e.target.files[0]); e.target.value = ""; } });
-window.addEventListener("pagehide", () => { if (D) { clearTimeout(saveTimer); save(); } });
+window.addEventListener("pagehide", flush);
+window.addEventListener("pageshow", e => { if (e.persisted && stale()) reloadFresh(); });
+window.addEventListener("storage", e => { if (e.key === K_REV && D && stale()) reloadFresh(); });
 
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { });
 boot();
