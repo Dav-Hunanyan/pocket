@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.8.0";
+const APP_VERSION = "2.9.0";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -94,7 +94,7 @@ function fresh() {
       inc: [c("salary", "briefcase"), c("side", "star"), c("gift_in", "gift"), c("loans_in", "dollar"), c("other_in", "dots")]
     },
     places: [c("debts", "dollar"), c("personal", "user"), c("shopping", "cart"), c("ideas", "bulb"), c("work", "briefcase"), c("others", "dots")],
-    notes: [], reminders: [], tx: [], debts: [], savings: [], habits: [], activity: []
+    notes: [], reminders: [], tx: [], debts: [], savings: [], habits: [], activity: [], recurring: []
   };
 }
 const FIXED = ["other", "other_in", "others", "debts", "loans", "loans_in"];
@@ -125,7 +125,7 @@ function shape(d) {
   const f = fresh();
   d.settings = Object.assign({}, f.settings, d.settings || {});
   d.settings.rates = Object.assign({}, f.settings.rates, d.settings.rates || {});
-  for (const k of ["notes", "reminders", "tx", "debts", "savings", "habits", "activity"]) if (!Array.isArray(d[k])) d[k] = [];
+  for (const k of ["notes", "reminders", "tx", "debts", "savings", "habits", "activity", "recurring"]) if (!Array.isArray(d[k])) d[k] = [];
   if (!d.cats) d.cats = f.cats; if (!d.places) d.places = f.places;
   return d;
 }
@@ -166,8 +166,14 @@ async function open(env, pin) {
 let dbp = null;
 function idbOpen() {
   if (!dbp) dbp = new Promise((res, rej) => {
-    const r = indexedDB.open("pocket", 1);
-    r.onupgradeneeded = () => { const db = r.result; db.createObjectStore("kv"); db.createObjectStore("snaps", { keyPath: "id", autoIncrement: true }); db.createObjectStore("log", { keyPath: "id", autoIncrement: true }); };
+    const r = indexedDB.open("pocket", 2);
+    r.onupgradeneeded = () => {
+      const db = r.result, has = n => db.objectStoreNames.contains(n);
+      if (!has("kv")) db.createObjectStore("kv");
+      if (!has("snaps")) db.createObjectStore("snaps", { keyPath: "id", autoIncrement: true });
+      if (!has("log")) db.createObjectStore("log", { keyPath: "id", autoIncrement: true });
+      if (!has("photos")) db.createObjectStore("photos"); // receipt photos, kept apart from the data
+    };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
   return dbp;
@@ -265,7 +271,7 @@ async function boot() {
   }
   start();
 }
-function start() { render(); updateRates(); }
+function start() { processRecurring(); render(); updateRates(); }
 
 /* ---------------- lock screen ---------------- */
 let pinTyped = "", hiddenAt = 0;
@@ -308,6 +314,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) { hiddenAt = Date.now(); flush(); return; }
   if (stale()) return reloadFresh();
   if (KEY && Date.now() - hiddenAt > 60000) chain.then(() => lockScreen());
+  else if (D && Date.now() - hiddenAt > 60000) { processRecurring(); render(); }
 });
 
 /* ---------------- toast & sheets ---------------- */
@@ -319,6 +326,7 @@ function drawSheet() {
   const sec = SHEET.render === sheetAdd ? ({ exp: "money", inc: "money", note: "notes", rem: "rem" }[QA.kind]) : (SHEET.sec || sectionNow());
   setAccent(sec, v);
   v.innerHTML = `<div class="sheet" role="dialog"><div class="grab"></div>${SHEET.render()}</div>`;
+  const ri = v.querySelector("#rcptImg"); if (ri && QA && QA.editId) photoGet(QA.editId).then(u => { if (u) ri.src = u; }).catch(() => { });
   // stop Safari AutoFill from putting earlier answers back into the form
   v.querySelectorAll("input, textarea").forEach((i, k) => { i.setAttribute("autocomplete", "off"); i.setAttribute("autocorrect", "off"); i.setAttribute("name", "f" + k + "_" + uid()); if (i.hasAttribute("value")) i.value = i.getAttribute("value"); else if (i.tagName === "INPUT") i.value = ""; });
 }
@@ -476,7 +484,9 @@ function scrToday() {
   return `<div class="body" style="gap:14px">
     <div class="top"><span style="font-size:20px;font-weight:700;letter-spacing:-.3px">${esc(L().wd_long[d.getDay()] + ", " + d.getDate() + " " + L().months[d.getMonth()])}</span>
       <button class="round" data-a="go" data-v="settings" aria-label="${esc(t("settings"))}">${svg("gear", 2)}</button></div>
+    ${backupNudge()}${budgetCard()}
     ${gauge(curMonth())}
+    ${comingCard()}
     <div class="sec"><h2>${esc(t("reminders"))}</h2><button class="act" style="padding:0" data-a="tab" data-v="rem">${esc(t("see_all"))}</button></div>
     ${rems.length ? `<div class="list">${rems.slice(0, 5).map(remRow).join("")}</div>` : `<div class="card empty" style="padding:18px">${esc(t("nothing_due"))}</div>`}
     <div class="sec"><h2>${esc(t("habits"))}</h2>${hs.length ? `<span class="s">${esc(t("n_of_m_done", { a: doneH, b: hs.length }))}</span>` : ""}</div>
@@ -574,15 +584,17 @@ function scrMoney() {
   }).join("");
   return `<div class="body">
     <div class="top"><h1 class="h1" style="padding:0">${esc(t("money"))}</h1>
+      <span style="display:flex;gap:8px;align-items:center"><button class="round" data-a="go" data-v="search" aria-label="${esc(t("search"))}" style="width:40px;height:40px">${svg("search", 2)}</button>
       <div style="display:flex;align-items:center;gap:2px;background:var(--card);border-radius:20px;padding:2px">
         <button class="round" style="width:36px;height:36px" data-a="month" data-v="-1" aria-label="Previous month">${svg("back", 2.2)}</button>
         <span style="font-size:14px;font-weight:600;min-width:74px;text-align:center">${esc(monthName(k))}</span>
-        <button class="round" style="width:36px;height:36px;${isCur ? "opacity:.25;pointer-events:none" : ""}" data-a="month" data-v="1" aria-label="Next month">${svg("chev", 2.2)}</button></div></div>
+        <button class="round" style="width:36px;height:36px;${isCur ? "opacity:.25;pointer-events:none" : ""}" data-a="month" data-v="1" aria-label="Next month">${svg("chev", 2.2)}</button></div></span></div>
     ${moneyCard(k, false).replace('<div class="card"', '<div class="card hero"')}
     ${cats.length ? `<div class="sec"><h2>${esc(t("by_category"))}</h2></div><div class="list">${cats.map(id => { const c = catOf(id), p = by[id] / spent * 100; return `<div class="row">${catIco(c)}<div class="grow" style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px"><span class="t clip">${esc(catName(c))}</span><span class="t num">${fmt(by[id])}</span></div><div style="display:flex;align-items:center;gap:10px"><div class="track grow" style="height:6px"><div class="fill" style="width:${p}%;background:${catColor(c)}"></div></div><span class="s num" style="width:34px;text-align:right">${Math.round(p)}%</span></div></div></div>`; }).join("")}</div>` : ""}
     <div class="tiles two">
       <div class="card" style="padding:16px"><div class="s">${esc(t("income"))}</div><div class="t num pos" style="font-size:20px">${fmt(sum(inc), true)}</div></div>
       <button class="card tile" style="padding:16px;gap:0" data-a="go" data-v="debts"><div class="s">${esc(t("owed_to_you"))}</div><div class="t num" style="font-size:20px">${fmt(owed)}</div></button></div>
+    <div class="list">${[["recur", "repeat", t("repeating"), t("repeating_sub")], ["budgets", "target", t("budgets"), t("budgets_sub")], ["trends", "trend", t("trends"), t("trends_sub")]].map(([v, ic, n, sub]) => `<button class="row" data-a="go" data-v="${v}"><span class="ico" style="background:var(--acc-soft);color:var(--acc-ink)">${svg(ic)}</span><div class="grow"><div class="t">${esc(n)}</div><div class="s">${esc(sub)}</div></div>${svg("chev", 2)}</button>`).join("")}</div>
     <button class="list row" data-a="go" data-v="stmt" style="border-radius:24px"><span class="ico" style="background:var(--acc-soft);color:var(--acc-ink)">${svg("receipt")}</span><div class="grow"><div class="t">${esc(t("statement"))}</div><div class="s">${esc(t("stmt_sub"))}</div></div>${svg("chev", 2)}</button>
     <button class="list row" data-a="go" data-v="hist" style="border-radius:24px"><span class="ico" style="background:var(--acc-soft);color:var(--acc-ink)">${svg("clock")}</span><div class="grow"><div class="t">${esc(t("history"))}</div><div class="s">${esc(t("hist_sub"))}</div></div>${svg("chev", 2)}</button>
     <button class="list row" data-a="go" data-v="savings" style="border-radius:24px"><span class="ico" style="background:var(--acc-soft);color:var(--acc-ink)">${svg("trend")}</span><div class="grow"><div class="t">${esc(t("savings_inv"))}</div><div class="s">${esc(D.savings.length === 1 ? t("one_item") : t("n_items", { n: D.savings.length }))}</div></div>${svg("chev", 2)}</button>
@@ -710,6 +722,7 @@ function scrSettings() {
     <div class="label">${esc(t("backup"))}</div>
     <div class="list"><button class="row" data-a="backup">${sq("down", "#2563EB")}<span class="t grow">${esc(t("save_backup"))}</span><span class="s">${esc(t("last_backup", { d: s.lastBackup ? dayLabel(ds(new Date(s.lastBackup))) : t("never") }))}</span></button>
       <button class="row" data-a="restore">${sq("up", "#7C3AED")}<span class="t grow">${esc(t("restore_backup"))}</span>${svg("chev", 2)}</button>
+      <div class="row">${sq("bell", "#0284C7")}<span class="t grow">${esc(t("backup_reminder"))}</span><button class="toggle ${s.backupNudge === false ? "" : "on"}" data-a="nudgeToggle" aria-label="${esc(t("backup_reminder"))}"></button></div>
       <button class="row" data-a="go" data-v="snaps">${sq("repeat", "#CA8A04")}<span class="t grow">${esc(t("earlier_versions"))}</span>${svg("chev", 2)}</button></div>
     <div class="hint">${esc(t("stays_on_phone"))}</div>
     <div class="list"><button class="row" data-a="wipe" style="justify-content:center"><span class="t danger">${esc(t("delete_all"))}</span></button></div>
@@ -725,7 +738,7 @@ function scrSnaps() {
   }).catch(e => { const el = $("#snaps"); if (el) el.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; }), 0);
   return `<div class="body sub">${topBack(t("settings"))}<h1 class="h1">${esc(t("earlier_versions"))}</h1><div class="hint">${esc(t("versions_hint"))}</div><div id="snaps"><div class="card empty">…</div></div></div>`;
 }
-const ACT_GROUP = k => /_(exp|inc)$/.test(k) || /budget/.test(k) || /_cat$/.test(k) ? "money" : /note|place/.test(k) ? "notes" : /rem/.test(k) ? "rem" : /debt/.test(k) ? "debts" : /sav/.test(k) ? "sav" : /habit/.test(k) ? "habits" : "other";
+const ACT_GROUP = k => /_(exp|inc)$/.test(k) || /budget/.test(k) || /_cat$/.test(k) || /^rec_|^split|photo/.test(k) ? "money" : /note|place/.test(k) ? "notes" : /rem/.test(k) ? "rem" : /debt/.test(k) ? "debts" : /sav/.test(k) ? "sav" : /habit/.test(k) ? "habits" : "other";
 const ACT_ICON = { money: "wallet", notes: "notes", rem: "clock", debts: "dollar", sav: "trend", habits: "check", other: "gear" };
 function scrActivity() {
   const f = UI.actFilter || "all";
@@ -839,7 +852,7 @@ function sectionNow() {
   if (!top) return UI.tab;
   const v = top[0];
   if (["debts", "debt", "place", "note"].includes(v)) return "notes";
-  if (["savings", "hist", "month", "day", "stmt"].includes(v)) return "money";
+  if (["savings", "hist", "month", "day", "stmt", "recur", "budgets", "trends", "search"].includes(v)) return "money";
   if (v === "cats") return UI.catSeg === "places" ? "notes" : "money";
   return "today";
 }
@@ -872,7 +885,7 @@ function render() {
   let html;
   if (top) {
     const [v, id] = top;
-    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "stmt" ? scrStmt() : v === "hist" ? scrHist() : v === "month" ? scrMonth(id) : v === "day" ? scrDay(id) : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "savings" ? scrSavings() : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
+    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "recur" ? scrRecur() : v === "budgets" ? scrBudgets() : v === "trends" ? scrTrends() : v === "search" ? scrSearch() : v === "stmt" ? scrStmt() : v === "hist" ? scrHist() : v === "month" ? scrMonth(id) : v === "day" ? scrDay(id) : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "savings" ? scrSavings() : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
   } else {
     html = { today: scrToday, notes: scrNotes, rem: scrRem, money: scrMoney, habits: scrHabits }[UI.tab]() +
       `<button class="fab" data-a="fab" aria-label="${esc(t("add"))}">${svg("plus", 2.4)}</button>` + tabbar();
@@ -920,7 +933,12 @@ function sheetAdd() {
       <div class="catgrid">${shown.map(c => `<button class="cat ${q.cat === c.id ? "on" : ""}" data-a="qaCat" data-v="${c.id}">${q.cat === c.id ? `<span class="ico" style="background:${catColor(c)};color:#FFF">${svg(c.icon, 1.9)}</span>` : catIco(c)}<span>${esc(catName(c))}</span></button>`).join("")}
         ${shown.length < cats.length ? `<button class="cat" data-a="qaAllCats"><span class="ico">${svg("dots")}</span><span>${esc(t("more"))}</span></button>` : ""}</div>
       <label class="field"><span class="s">${esc(t("note_field"))}</span><input data-q="note" value="${esc(q.note)}" maxlength="80"></label>
-      <label class="field"><span class="s">${esc(t("date"))}</span><input type="date" data-q="date" value="${esc(q.date)}" max="${addDays(today(), 366)}"></label>`;
+      <label class="field"><span class="s">${esc(t("date"))}</span><input type="date" data-q="date" value="${esc(q.date)}" max="${addDays(today(), 366)}"></label>
+      ${!q.editId && q.kind === "exp" ? `<button class="linkbtn acclink" data-a="split" style="display:flex;align-items:center;gap:8px;padding:2px 4px">${svg("user", 2)} ${esc(t("split"))}</button>` : ""}
+      ${q.editId ? (() => { const x = D.tx.find(y => y.id === q.editId); return `<div class="label" style="margin:0">${esc(t("receipt"))}</div>
+        ${x && x.photo ? `<div style="display:flex;gap:10px;align-items:center"><button data-a="viewPhoto" class="rcpt" aria-label="${esc(t("receipt"))}"><img id="rcptImg" alt=""></button><button class="linkbtn danger" data-a="delPhoto">${esc(t("remove_photo"))}</button></div>`
+          : `<button class="rcpt add" data-a="addPhoto">${svg("plus", 2)}<span>${esc(t("add_photo"))}</span></button>`}
+        <div class="hint">${esc(t("photo_hint"))}</div><input type="file" id="rcptFile" accept="image/*" hidden>`; })() : ""}`;
   } else if (q.kind === "note") {
     body = `<label class="field accf"><span class="s">${esc(t("title"))}</span><input id="qaTitle" data-q="title" value="${esc(q.title)}"></label>
       <label class="field accf"><textarea data-q="body" rows="5" placeholder="${esc(t("text_ph"))}" style="min-height:120px">${esc(q.body)}</textarea></label>
@@ -1085,24 +1103,27 @@ async function shareFile(name, text, type) {
   function fallback() { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); return true; }
 }
 async function backup() {
-  const text = JSON.stringify(D);
+  const photos = await photosAll();
+  const text = Object.keys(photos).length ? JSON.stringify({ data: D, photos }) : JSON.stringify(D);
   let out;
   if (KEY) out = JSON.stringify({ pocket: "backup", v: D.v, at: Date.now(), enc: JSON.parse(await seal(text, KEY, unb64(ENV.salt), ENV.len)) });
-  else out = JSON.stringify({ pocket: "backup", v: D.v, at: Date.now(), data: D });
+  else out = JSON.stringify({ pocket: "backup", v: D.v, at: Date.now(), data: D, photos });
   const ok = await shareFile("pocket-backup-" + today() + ".json", out, "application/json");
   if (ok) { D.settings.lastBackup = Date.now(); save(); render(); }
 }
-function restoreData(d) {
+function restoreData(d, photos) {
+  if (d && d.data && d.data.tx) { photos = d.photos; d = d.data; } // backups with photos keep the data inside
   if (!d || !Array.isArray(d.notes) || !Array.isArray(d.tx)) { toast(t("bad_file")); return; }
   if (!confirm(t("restore_confirm"))) return;
   const keepLang = D.settings.lang;
   D = upgrade(d, JSON.stringify(d)); if (!D.settings.lang) D.settings.lang = keepLang;
   act("restore", cstr(counts(D)));
+  if (photos) Object.keys(photos).forEach(id => photoPut(id, photos[id]).catch(() => { }));
   save(); closeSheet(); UI.stack = []; UI.tab = "today"; render(); toast(t("restored"));
 }
 async function onRestoreFile(file) {
   let obj; try { obj = JSON.parse(await file.text()); } catch (e) { toast(t("bad_file")); return; }
-  if (obj && obj.pocket === "backup" && obj.data) return restoreData(obj.data);
+  if (obj && obj.pocket === "backup" && obj.data) return restoreData(obj.data, obj.photos);
   if (obj && obj.pocket === "backup" && obj.enc) { RESTORE = obj.enc; openSheet(sheetRestorePin); return; }
   if (obj && obj.notes && obj.expenses) return restoreData(fromV1(obj));
   toast(t("bad_file"));
@@ -1163,7 +1184,7 @@ const A = {
   qaDelete: () => {
     const isRem = QA.kind === "rem"; if (!confirm(t(isRem ? "delete_rem" : "delete_tx"))) return;
     if (isRem) { const r = D.reminders.find(x => x.id === QA.editId); act("del_rem", r ? r.text : ""); D.reminders = D.reminders.filter(x => x.id !== QA.editId); }
-    else { const x = D.tx.find(y => y.id === QA.editId); if (x) act("del_" + x.kind, txLine(x)); D.tx = D.tx.filter(x => x.id !== QA.editId); }
+    else { const x = D.tx.find(y => y.id === QA.editId); if (x) { act("del_" + x.kind, txLine(x)); if (x.photo) photoDel(x.id); } D.tx = D.tx.filter(x => x.id !== QA.editId); }
     save(); closeSheet(); render(); toast(t("deleted"));
   },
   ics: () => { const r = D.reminders.find(x => x.id === QA.editId); if (r) ics(r); },
@@ -1267,10 +1288,10 @@ const A = {
       if (p1 !== p2) { err.textContent = t("pins_differ"); return; }
       const salt = crypto.getRandomValues(new Uint8Array(16));
       KEY = await deriveKey(p1, salt); ENV = { salt: b64(salt), len: p1.length };
-      act("pin_on"); save(); await chain; closeSheet(); render(); toast(t("pin_on"));
+      act("pin_on"); save(); await chain; await photosRekey(null); closeSheet(); render(); toast(t("pin_on"));
     } else {
       try { await open(JSON.parse(localStorage.getItem(K_ENC)), p1); } catch (e) { err.textContent = t("wrong_pin"); return; }
-      await chain; KEY = null; ENV = null; act("pin_off"); save(); localStorage.removeItem(K_ENC); closeSheet(); render(); toast(t("pin_off"));
+      await chain; const oldKey = KEY; KEY = null; ENV = null; await photosRekey(oldKey); act("pin_off"); save(); localStorage.removeItem(K_ENC); closeSheet(); render(); toast(t("pin_off"));
     }
   },
   backup: () => backup(),
@@ -1320,7 +1341,7 @@ const A = {
 function curNote() { return D.notes.find(n => n.id === UI.stack[UI.stack.length - 1][1]); }
 function wipeAll() {
   Object.keys(localStorage).filter(k => k.startsWith("pocket.")).forEach(k => localStorage.removeItem(k));
-  for (const st of ["kv", "snaps"]) idbRun(st, "readwrite", x => x.clear()).catch(() => { });
+  for (const st of ["kv", "snaps", "photos"]) idbRun(st, "readwrite", x => x.clear()).catch(() => { });
   log("all data deleted by the user");
   const lang = D ? D.settings.lang : "en"; KEY = null; ENV = null; REV = 0; D = fresh(); D.settings.lang = lang; UI.stack = []; UI.tab = "today"; save(); closeSheet(); render(); toast(t("deleted"));
 }
@@ -1356,4 +1377,4 @@ window.addEventListener("pageshow", e => { if (e.persisted && stale()) reloadFre
 window.addEventListener("storage", e => { if (e.key === K_REV && D && stale()) reloadFresh(); });
 
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { });
-boot();
+// boot() runs at the end of features.js, the last script

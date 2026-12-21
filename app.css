@@ -1,7 +1,7 @@
 /* Colours: light values here, dark values under html.dark */
-:root{--acc:#16A34A;--acc-ink:#15803D;--acc-soft:rgba(22,163,74,.12);--on-acc:#FFFFFF;--tm:1;--bg:#F5F5F7;--card:#FFFFFF;--ink:#0F0F12;--on-ink:#FFFFFF;--grey:#6B6B73;--grey2:#6E6E78;--faint:#A1A1AA;--line:#EDEDF0;--line2:#C4C4CC;--trk:#EFEFF2;--trk2:#E3E6EA;--soft:#F1F1F4;--soft2:#EAEAEE;--future:#FAFAFB;
+:root{--nudge:#EEF4FF;--warn:#FFF4EC;--acc:#16A34A;--acc-ink:#15803D;--acc-soft:rgba(22,163,74,.12);--on-acc:#FFFFFF;--tm:1;--bg:#F5F5F7;--card:#FFFFFF;--ink:#0F0F12;--on-ink:#FFFFFF;--grey:#6B6B73;--grey2:#6E6E78;--faint:#A1A1AA;--line:#EDEDF0;--line2:#C4C4CC;--trk:#EFEFF2;--trk2:#E3E6EA;--soft:#F1F1F4;--soft2:#EAEAEE;--future:#FAFAFB;
   --green:#16A34A;--green-ink:#16803C;--green-soft:#E7F6EC;--green-line:#86EFAC;--red:#D92D20;--bar:rgba(255,255,255,.96);color-scheme:light}
-html.dark{--tm:1.9;--bg:#0E0F12;--card:#1A1B20;--ink:#F2F2F5;--on-ink:#0E0F12;--grey:#9A9AA3;--grey2:#8E8E98;--faint:#6B6B75;--line:#2A2B31;--line2:#4A4B52;--trk:#2A2C33;--trk2:#2A2C33;--soft:#24252B;--soft2:#24252B;--future:#15161A;
+html.dark{--nudge:#18233A;--warn:#2A1D14;--tm:1.9;--bg:#0E0F12;--card:#1A1B20;--ink:#F2F2F5;--on-ink:#0E0F12;--grey:#9A9AA3;--grey2:#8E8E98;--faint:#6B6B75;--line:#2A2B31;--line2:#4A4B52;--trk:#2A2C33;--trk2:#2A2C33;--soft:#24252B;--soft2:#24252B;--future:#15161A;
   --green:#22C55E;--green-ink:#4ADE80;--green-soft:rgba(34,197,94,.16);--green-line:#166534;--red:#F87171;--bar:rgba(26,27,32,.96);color-scheme:dark}
 /* Pocket: one look for every screen. Black and greys; green only for money in, red only for money out or late. */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -200,3 +200,14 @@ html:not(.classic) .card.hero .track{background:rgba(255,255,255,.28)}
 html:not(.classic) .card.hero .fill{background:#FFF}
 html:not(.classic) .card.hero .neg{color:#FFE4E1}
 html.classic .pico,html.classic .htick2{color:var(--on-ink)}
+/* 2.9 */
+.tag.soon{background:rgba(234,88,12,.12);color:#C2410C}
+.tag.good{background:rgba(22,163,74,.12);color:var(--green-ink)}
+html.dark .tag.soon{color:#FDBA74}
+mark{background:#FDE68A;color:#0F0F12;border-radius:3px}
+.rcpt{width:96px;height:128px;border-radius:14px;border:0;padding:0;overflow:hidden;background:var(--soft);cursor:pointer;flex:none}
+.rcpt img{width:100%;height:100%;object-fit:cover;display:block}
+.rcpt.add{border:1.5px dashed var(--acc);background:transparent;color:var(--acc-ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:600}
+.rcpt.add svg{width:26px;height:26px}
+.photoview{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:60;display:grid;place-items:center;padding:20px}
+.photoview img{max-width:100%;max-height:100%;border-radius:8px}

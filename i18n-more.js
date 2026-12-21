@@ -241,3 +241,76 @@ STR.es = {
   wd: ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"],
   wd_long: ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"]
 };
+// 2.9 texts
+Object.assign(STR.en, {
+  repeating: "Repeating", repeating_sub: "Rent, bills, salary…", rec_new: "New repeating payment", rec_title: "Repeating payment", rec_out: "Out each month", rec_in: "In each month",
+  every_week: "Every week", every_month: "Every month", every_3month: "Every 3 months", every_year: "Every year", next_pay: "Next payment",
+  rec_auto: "Add it to Money by itself", rec_auto_hint: "Off: Pocket asks you on the day", rec_cal: "Add a Calendar alert 2 days before",
+  coming_up: "Coming up", rec_due_today: "Due today", rec_late: "Overdue", in_days: "In {n} days", rec_add: "Add", rec_skip: "Skip", rec_added: "Added to Money",
+  no_rec: "No repeating payments yet", delete_rec: "Delete this repeating payment?",
+  budgets: "Budgets", budgets_sub: "A limit for each category", budget_hint: "A limit for each category, every month. Pocket warns you on Today at 80% and when you go over.",
+  add_cat_budget: "+ Budget for a category", limit: "Monthly limit (֏)", pct_used: "{p}% used", over_by_short: "Over by {a}", no_budgets: "No budgets yet",
+  budget_warn_over: "{c} is over budget", budget_warn_near: "{c}: {p}% of the budget used", remove: "Remove",
+  trends: "Trends", trends_sub: "This month vs last month", vs_title: "{a} vs {b}", less_than: "You spent {a} less than in {m} by this day", more_than: "You spent {a} more than in {m} by this day",
+  same_as: "About the same as in {m} by this day", six_months: "Last 6 months", biggest_changes: "Biggest changes", was: "{m}: {a}", legend_inc: "income", legend_spent: "spent",
+  search: "Search", search_ph: "Search money", all_time: "All time", n_found: "{n} found",
+  split: "Split with others", split_title: "Split a bill", you_paid: "You paid", split_between: "Split between", you: "You", add_person: "Add a person",
+  split_will: "Pocket will add", split_your_share: "Your share {a} as a {c} expense", split_owes: "Debts: {p} owe you {a} each", split_btn: "Split", split_need: "Add at least one person",
+  receipt: "Receipt", add_photo: "Add photo", remove_photo: "Remove photo", photo_hint: "The photo stays on this phone with your data, and goes into backups too.",
+  backup_nudge: "Time for a backup", backup_nudge_sub: "Last one was {n} days ago. One tap saves it to Files or iCloud Drive.", backup_never: "No backup saved yet. One tap saves it to Files or iCloud Drive.", backup_reminder: "Weekly backup reminder"
+});
+Object.assign(STR.en.act, { rec_add: "Added a repeating payment", rec_edit: "Changed a repeating payment", rec_del: "Deleted a repeating payment", rec_auto: "Repeating payment added", set_cat_budget: "Set a category budget", del_cat_budget: "Removed a category budget", split: "Split a bill", add_photo: "Added a receipt photo" });
+Object.assign(STR.hy, {
+  repeating: "Կրկնվող", repeating_sub: "Վարձ, վճարումներ, աշխատավարձ…", rec_new: "Նոր կրկնվող վճարում", rec_title: "Կրկնվող վճարում", rec_out: "Ծախս ամեն ամիս", rec_in: "Մուտք ամեն ամիս",
+  every_week: "Ամեն շաբաթ", every_month: "Ամեն ամիս", every_3month: "3 ամիսը մեկ", every_year: "Ամեն տարի", next_pay: "Հաջորդ վճարումը",
+  rec_auto: "Ինքն ավելացնի Ֆինանսներում", rec_auto_hint: "Անջատված՝ Pocket-ը կհարցնի այդ օրը", rec_cal: "Ազդանշան Օրացույցում 2 օր առաջ",
+  coming_up: "Առաջիկա", rec_due_today: "Այսօր է", rec_late: "Ուշացած", in_days: "{n} օրից", rec_add: "Ավելացնել", rec_skip: "Բաց թողնել", rec_added: "Ավելացվեց Ֆինանսներում",
+  no_rec: "Կրկնվող վճարումներ դեռ չկան", delete_rec: "Ջնջե՞լ այս կրկնվող վճարումը",
+  budgets: "Բյուջեներ", budgets_sub: "Սահմանաչափ յուրաքանչյուր կատեգորիայի համար", budget_hint: "Ամսական սահմանաչափ յուրաքանչյուր կատեգորիայի համար։ Pocket-ը կզգուշացնի Այսօր էջում 80%-ի և գերազանցման դեպքում։",
+  add_cat_budget: "+ Բյուջե կատեգորիայի համար", limit: "Ամսական սահմանաչափ (֏)", pct_used: "{p}% օգտագործված", over_by_short: "Գերազանցված է {a}-ով", no_budgets: "Բյուջեներ դեռ չկան",
+  budget_warn_over: "{c}՝ բյուջեն գերազանցված է", budget_warn_near: "{c}՝ բյուջեի {p}%-ն օգտագործված է", remove: "Հեռացնել",
+  trends: "Միտումներ", trends_sub: "Այս ամիսն անցյալի համեմատ", vs_title: "{a}՝ {b}-ի համեմատ", less_than: "Մինչև այս օրը ծախսել ես {a}-ով քիչ, քան {m}-ին", more_than: "Մինչև այս օրը ծախսել ես {a}-ով շատ, քան {m}-ին",
+  same_as: "Մոտավորապես նույնքան, ինչ {m}-ին", six_months: "Վերջին 6 ամիսը", biggest_changes: "Ամենամեծ փոփոխությունները", was: "{m}՝ {a}", legend_inc: "եկամուտ", legend_spent: "ծախս",
+  search: "Որոնում", search_ph: "Որոնել ֆինանսներում", all_time: "Ամբողջ ժամանակը", n_found: "Գտնվեց՝ {n}",
+  split: "Կիսել ուրիշների հետ", split_title: "Կիսել հաշիվը", you_paid: "Դու վճարեցիր", split_between: "Կիսել", you: "Դու", add_person: "Ավելացնել մարդ",
+  split_will: "Pocket-ը կավելացնի", split_your_share: "Քո մասը՝ {a}, որպես «{c}» ծախս", split_owes: "Պարտքեր՝ {p}-ը քեզ պարտք են {a}-ական", split_btn: "Կիսել", split_need: "Ավելացրու առնվազն մեկ մարդ",
+  receipt: "Կտրոն", add_photo: "Ավելացնել նկար", remove_photo: "Հեռացնել նկարը", photo_hint: "Նկարը մնում է այս հեռախոսում քո տվյալների հետ և մտնում է պատճենների մեջ։",
+  backup_nudge: "Ժամանակն է պատճեն պահելու", backup_nudge_sub: "Վերջինը {n} օր առաջ էր։ Մեկ հպումով պահիր Files-ում կամ iCloud Drive-ում։", backup_never: "Պատճեն դեռ չի պահվել։ Մեկ հպումով պահիր Files-ում կամ iCloud Drive-ում։", backup_reminder: "Շաբաթական հիշեցում պատճենի մասին"
+});
+Object.assign(STR.hy.act, { rec_add: "Ավելացվել է կրկնվող վճարում", rec_edit: "Փոխվել է կրկնվող վճարումը", rec_del: "Ջնջվել է կրկնվող վճարումը", rec_auto: "Կրկնվող վճարումն ավելացվել է", set_cat_budget: "Սահմանվել է կատեգորիայի բյուջե", del_cat_budget: "Հեռացվել է կատեգորիայի բյուջեն", split: "Հաշիվը կիսվել է", add_photo: "Ավելացվել է կտրոնի նկար" });
+Object.assign(STR.ru, {
+  repeating: "Регулярные", repeating_sub: "Аренда, счета, зарплата…", rec_new: "Новый регулярный платёж", rec_title: "Регулярный платёж", rec_out: "Расходы в месяц", rec_in: "Доходы в месяц",
+  every_week: "Каждую неделю", every_month: "Каждый месяц", every_3month: "Раз в 3 месяца", every_year: "Каждый год", next_pay: "Следующий платёж",
+  rec_auto: "Добавлять в Деньги автоматически", rec_auto_hint: "Выключено: Pocket спросит в этот день", rec_cal: "Сигнал в Календаре за 2 дня",
+  coming_up: "Скоро", rec_due_today: "Сегодня", rec_late: "Просрочено", in_days: "Через {n} дн.", rec_add: "Добавить", rec_skip: "Пропустить", rec_added: "Добавлено в Деньги",
+  no_rec: "Регулярных платежей пока нет", delete_rec: "Удалить этот регулярный платёж?",
+  budgets: "Бюджеты", budgets_sub: "Лимит для каждой категории", budget_hint: "Месячный лимит для каждой категории. Pocket предупредит на экране «Сегодня» при 80% и при превышении.",
+  add_cat_budget: "+ Бюджет для категории", limit: "Лимит в месяц (֏)", pct_used: "Использовано {p}%", over_by_short: "Превышено на {a}", no_budgets: "Бюджетов пока нет",
+  budget_warn_over: "{c}: бюджет превышен", budget_warn_near: "{c}: использовано {p}% бюджета", remove: "Убрать",
+  trends: "Динамика", trends_sub: "Этот месяц против прошлого", vs_title: "{a} против {b}", less_than: "К этому дню вы потратили на {a} меньше, чем в {m}", more_than: "К этому дню вы потратили на {a} больше, чем в {m}",
+  same_as: "Примерно как в {m} к этому дню", six_months: "Последние 6 месяцев", biggest_changes: "Самые большие изменения", was: "{m}: {a}", legend_inc: "доход", legend_spent: "расход",
+  search: "Поиск", search_ph: "Поиск по деньгам", all_time: "За всё время", n_found: "Найдено: {n}",
+  split: "Разделить с другими", split_title: "Разделить счёт", you_paid: "Вы заплатили", split_between: "Разделить между", you: "Вы", add_person: "Добавить человека",
+  split_will: "Pocket добавит", split_your_share: "Вашу часть {a} как расход «{c}»", split_owes: "Долги: {p} должны вам по {a}", split_btn: "Разделить", split_need: "Добавьте хотя бы одного человека",
+  receipt: "Чек", add_photo: "Добавить фото", remove_photo: "Удалить фото", photo_hint: "Фото хранится на этом телефоне вместе с данными и попадает в резервные копии.",
+  backup_nudge: "Пора сделать копию", backup_nudge_sub: "Последняя была {n} дн. назад. Одно нажатие — и она в Файлах или iCloud Drive.", backup_never: "Копии ещё нет. Одно нажатие — и она в Файлах или iCloud Drive.", backup_reminder: "Еженедельное напоминание о копии"
+});
+Object.assign(STR.ru.act, { rec_add: "Добавлен регулярный платёж", rec_edit: "Изменён регулярный платёж", rec_del: "Удалён регулярный платёж", rec_auto: "Добавлен регулярный платёж в Деньги", set_cat_budget: "Задан бюджет категории", del_cat_budget: "Убран бюджет категории", split: "Счёт разделён", add_photo: "Добавлено фото чека" });
+Object.assign(STR.es, {
+  repeating: "Periódicos", repeating_sub: "Alquiler, facturas, sueldo…", rec_new: "Nuevo pago periódico", rec_title: "Pago periódico", rec_out: "Sale cada mes", rec_in: "Entra cada mes",
+  every_week: "Cada semana", every_month: "Cada mes", every_3month: "Cada 3 meses", every_year: "Cada año", next_pay: "Próximo pago",
+  rec_auto: "Añadirlo a Dinero solo", rec_auto_hint: "Desactivado: Pocket te pregunta ese día", rec_cal: "Aviso en Calendario 2 días antes",
+  coming_up: "Próximos", rec_due_today: "Vence hoy", rec_late: "Vencido", in_days: "En {n} días", rec_add: "Añadir", rec_skip: "Saltar", rec_added: "Añadido a Dinero",
+  no_rec: "Aún no hay pagos periódicos", delete_rec: "¿Eliminar este pago periódico?",
+  budgets: "Presupuestos", budgets_sub: "Un límite por categoría", budget_hint: "Un límite mensual por categoría. Pocket te avisa en Hoy al llegar al 80% y al pasarte.",
+  add_cat_budget: "+ Presupuesto para una categoría", limit: "Límite mensual (֏)", pct_used: "{p}% usado", over_by_short: "Te pasaste {a}", no_budgets: "Aún no hay presupuestos",
+  budget_warn_over: "{c} superó el presupuesto", budget_warn_near: "{c}: {p}% del presupuesto usado", remove: "Quitar",
+  trends: "Tendencias", trends_sub: "Este mes frente al anterior", vs_title: "{a} frente a {b}", less_than: "Hasta hoy gastaste {a} menos que en {m}", more_than: "Hasta hoy gastaste {a} más que en {m}",
+  same_as: "Más o menos igual que en {m} hasta hoy", six_months: "Últimos 6 meses", biggest_changes: "Mayores cambios", was: "{m}: {a}", legend_inc: "ingresos", legend_spent: "gastos",
+  search: "Buscar", search_ph: "Buscar en dinero", all_time: "Todo el tiempo", n_found: "{n} encontrados",
+  split: "Dividir con otros", split_title: "Dividir la cuenta", you_paid: "Pagaste", split_between: "Dividir entre", you: "Tú", add_person: "Añadir persona",
+  split_will: "Pocket añadirá", split_your_share: "Tu parte {a} como gasto de {c}", split_owes: "Deudas: {p} te deben {a} cada uno", split_btn: "Dividir", split_need: "Añade al menos una persona",
+  receipt: "Recibo", add_photo: "Añadir foto", remove_photo: "Quitar foto", photo_hint: "La foto se queda en este teléfono con tus datos y entra en las copias.",
+  backup_nudge: "Hora de una copia", backup_nudge_sub: "La última fue hace {n} días. Un toque la guarda en Archivos o iCloud Drive.", backup_never: "Aún no hay copia. Un toque la guarda en Archivos o iCloud Drive.", backup_reminder: "Recordatorio semanal de copia"
+});
+Object.assign(STR.es.act, { rec_add: "Pago periódico añadido", rec_edit: "Pago periódico cambiado", rec_del: "Pago periódico eliminado", rec_auto: "Pago periódico registrado", set_cat_budget: "Presupuesto de categoría fijado", del_cat_budget: "Presupuesto de categoría quitado", split: "Cuenta dividida", add_photo: "Foto de recibo añadida" });
