@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.7.1";
+const APP_VERSION = "2.8.0";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -583,6 +583,7 @@ function scrMoney() {
     <div class="tiles two">
       <div class="card" style="padding:16px"><div class="s">${esc(t("income"))}</div><div class="t num pos" style="font-size:20px">${fmt(sum(inc), true)}</div></div>
       <button class="card tile" style="padding:16px;gap:0" data-a="go" data-v="debts"><div class="s">${esc(t("owed_to_you"))}</div><div class="t num" style="font-size:20px">${fmt(owed)}</div></button></div>
+    <button class="list row" data-a="go" data-v="stmt" style="border-radius:24px"><span class="ico" style="background:var(--acc-soft);color:var(--acc-ink)">${svg("receipt")}</span><div class="grow"><div class="t">${esc(t("statement"))}</div><div class="s">${esc(t("stmt_sub"))}</div></div>${svg("chev", 2)}</button>
     <button class="list row" data-a="go" data-v="hist" style="border-radius:24px"><span class="ico" style="background:var(--acc-soft);color:var(--acc-ink)">${svg("clock")}</span><div class="grow"><div class="t">${esc(t("history"))}</div><div class="s">${esc(t("hist_sub"))}</div></div>${svg("chev", 2)}</button>
     <button class="list row" data-a="go" data-v="savings" style="border-radius:24px"><span class="ico" style="background:var(--acc-soft);color:var(--acc-ink)">${svg("trend")}</span><div class="grow"><div class="t">${esc(t("savings_inv"))}</div><div class="s">${esc(D.savings.length === 1 ? t("one_item") : t("n_items", { n: D.savings.length }))}</div></div>${svg("chev", 2)}</button>
     <div class="sec"><h2>${esc(t("history"))}</h2><span class="s">${esc(t("every_day_kept"))}</span></div>
@@ -838,7 +839,7 @@ function sectionNow() {
   if (!top) return UI.tab;
   const v = top[0];
   if (["debts", "debt", "place", "note"].includes(v)) return "notes";
-  if (["savings", "hist", "month", "day"].includes(v)) return "money";
+  if (["savings", "hist", "month", "day", "stmt"].includes(v)) return "money";
   if (v === "cats") return UI.catSeg === "places" ? "notes" : "money";
   return "today";
 }
@@ -871,7 +872,7 @@ function render() {
   let html;
   if (top) {
     const [v, id] = top;
-    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "hist" ? scrHist() : v === "month" ? scrMonth(id) : v === "day" ? scrDay(id) : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "savings" ? scrSavings() : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
+    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "stmt" ? scrStmt() : v === "hist" ? scrHist() : v === "month" ? scrMonth(id) : v === "day" ? scrDay(id) : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "savings" ? scrSavings() : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
   } else {
     html = { today: scrToday, notes: scrNotes, rem: scrRem, money: scrMoney, habits: scrHabits }[UI.tab]() +
       `<button class="fab" data-a="fab" aria-label="${esc(t("add"))}">${svg("plus", 2.4)}</button>` + tabbar();
@@ -1273,6 +1274,9 @@ const A = {
     }
   },
   backup: () => backup(),
+  stmtPreset: (el) => { STMT.preset = el.dataset.v; if (el.dataset.v === "custom" && !STMT.from) { const r = [ds(new Date(new Date().getFullYear(), new Date().getMonth(), 1)), today()]; STMT.from = r[0]; STMT.to = r[1]; } render(); },
+  stmtPdf: (el) => { el.textContent = "…"; setTimeout(() => stmtPdf().catch(e => toast(e.message)).finally(() => render()), 30); },
+  stmtCsv: () => stmtCsv(),
   actFilter: (el) => { UI.actFilter = el.dataset.v; render(); },
   snapRestore: async (el) => {
     const list = await idbAll("snaps"), x = list.find(y => y.id === +el.dataset.id); if (!x) return;
@@ -1329,6 +1333,7 @@ document.addEventListener("click", e => {
 document.addEventListener("input", e => {
   const el = e.target;
   if (el.classList && el.classList.contains("amt")) groupField(el, e);
+  if (el.dataset.st) { STMT[el.dataset.st] = el.value; if (el.value) render(); return; }
   if (el.dataset.q && QA) { QA[el.dataset.q] = el.value; if (el.dataset.q === "rdate" || el.dataset.q === "rtime") QA.quick = null; if (el.dataset.q === "amount") qaAutoAmd(); if (el.dataset.q === "amd") QA.amdTouched = true; return; }
   if (el.dataset.d && DB) { DB[el.dataset.d] = el.value; return; }
   if (el.dataset.m && MV) { MV[el.dataset.m] = el.value; return; }

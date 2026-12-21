@@ -1,7 +1,7 @@
 // Keeps Pocket working offline. Your data is not here: it stays in the app's storage on the phone.
 // Raise VERSION with every update so phones fetch the new files.
-const VERSION = "pocket-2.7.1";
-const FILES = ["./", "index.html", "app.css", "i18n.js", "i18n-more.js", "app.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
+const VERSION = "pocket-2.8.0";
+const FILES = ["./", "index.html", "app.css", "i18n.js", "i18n-more.js", "app.js", "statement.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

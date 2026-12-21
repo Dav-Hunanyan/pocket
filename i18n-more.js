@@ -1,15 +1,18 @@
 // Pocket: Russian and Spanish, plus texts added in 2.7 for every language.
 Object.assign(STR.en, {
+  total: "Total", total_hint: "income − expenses", statement: "Statement", stmt_sub: "Expenses and income for any period", p_this_week: "This week", p_last_week: "Last week", p_this_month: "This month", p_last_month: "Last month", p_this_year: "This year", p_custom: "Custom", from: "From", to: "To", net: "Net", save_pdf: "PDF", save_csv: "Excel (CSV)", stmt_hint: "Only expenses and income, no savings or debts list. Save it to Files or send it from the share menu.", no_entries: "No expenses or income in this period", col_date: "Date", col_type: "Type", col_cat: "Category", col_amount: "Amount", col_orig: "Original amount", col_cur: "Currency", created_on: "Created {d}", page_n: "Page {a} of {b}", all_entries: "All entries",
   style: "Style", style_colour: "Colourful", style_classic: "Black & white",
   in_hour: "In 1 hour", this_evening: "This evening", tomorrow_morning: "Tomorrow morning",
   make_checklist: "Make it a checklist", pick_emoji: "Pick an emoji", edited_on: "Edited {d}", look: "Look", money_settings: "Money"
 });
 Object.assign(STR.hy, {
+  total: "Ընդհանուր", total_hint: "եկամուտ − ծախսեր", statement: "Քաղվածք", stmt_sub: "Ծախսեր և եկամուտներ ցանկացած ժամանակահատվածի համար", p_this_week: "Այս շաբաթ", p_last_week: "Անցյալ շաբաթ", p_this_month: "Այս ամիս", p_last_month: "Անցյալ ամիս", p_this_year: "Այս տարի", p_custom: "Ընտրել", from: "Սկսած", to: "Մինչև", net: "Մնացորդ", save_pdf: "PDF", save_csv: "Excel (CSV)", stmt_hint: "Միայն ծախսեր և եկամուտներ, առանց խնայողությունների և պարտքերի ցանկի։ Պահիր Files-ում կամ ուղարկիր կիսվելու ընտրացանկից։", no_entries: "Այս ժամանակահատվածում ծախսեր կամ եկամուտներ չկան", col_date: "Ամսաթիվ", col_type: "Տեսակ", col_cat: "Կատեգորիա", col_amount: "Գումար", col_orig: "Սկզբնական գումար", col_cur: "Արժույթ", created_on: "Ստեղծվել է {d}", page_n: "Էջ {a}՝ {b}-ից", all_entries: "Բոլոր գրառումները",
   style: "Ոճ", style_colour: "Գունավոր", style_classic: "Սև-սպիտակ",
   in_hour: "1 ժամից", this_evening: "Այսօր երեկոյան", tomorrow_morning: "Վաղը առավոտյան",
   make_checklist: "Դարձնել ցուցակ", pick_emoji: "Ընտրիր էմոջի", edited_on: "Խմբագրվել է {d}", look: "Տեսք", money_settings: "Ֆինանսներ"
 });
 STR.ru = {
+  total: "Итого", total_hint: "доходы − расходы", statement: "Выписка", stmt_sub: "Расходы и доходы за любой период", p_this_week: "Эта неделя", p_last_week: "Прошлая неделя", p_this_month: "Этот месяц", p_last_month: "Прошлый месяц", p_this_year: "Этот год", p_custom: "Свой период", from: "С", to: "По", net: "Итог", save_pdf: "PDF", save_csv: "Excel (CSV)", stmt_hint: "Только расходы и доходы, без сбережений и списка долгов. Сохраните в Файлы или отправьте через меню «Поделиться».", no_entries: "За этот период нет расходов и доходов", col_date: "Дата", col_type: "Тип", col_cat: "Категория", col_amount: "Сумма", col_orig: "Исходная сумма", col_cur: "Валюта", created_on: "Создано {d}", page_n: "Стр. {a} из {b}", all_entries: "Все записи",
   today: "Сегодня", notes: "Заметки", reminders: "Напоминания", reminders_tab: "Напомин.", money: "Деньги", habits: "Привычки",
   settings: "Настройки", back: "Назад", edit: "Изменить", done: "Готово", save: "Сохранить", cancel: "Отмена", delete: "Удалить",
   add: "Добавить", close: "Закрыть", new: "Новое", saved: "Сохранено", deleted: "Удалено",
@@ -124,6 +127,7 @@ STR.ru = {
   wd_long: ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"]
 };
 STR.es = {
+  total: "Total", total_hint: "ingresos − gastos", statement: "Extracto", stmt_sub: "Gastos e ingresos de cualquier periodo", p_this_week: "Esta semana", p_last_week: "Semana pasada", p_this_month: "Este mes", p_last_month: "Mes pasado", p_this_year: "Este año", p_custom: "Personalizado", from: "Desde", to: "Hasta", net: "Saldo", save_pdf: "PDF", save_csv: "Excel (CSV)", stmt_hint: "Solo gastos e ingresos, sin ahorros ni lista de deudas. Guárdalo en Archivos o envíalo desde el menú Compartir.", no_entries: "No hay gastos ni ingresos en este periodo", col_date: "Fecha", col_type: "Tipo", col_cat: "Categoría", col_amount: "Importe", col_orig: "Importe original", col_cur: "Moneda", created_on: "Creado {d}", page_n: "Página {a} de {b}", all_entries: "Todos los movimientos",
   today: "Hoy", notes: "Notas", reminders: "Recordatorios", reminders_tab: "Recordat.", money: "Dinero", habits: "Hábitos",
   settings: "Ajustes", back: "Atrás", edit: "Editar", done: "Listo", save: "Guardar", cancel: "Cancelar", delete: "Eliminar",
   add: "Añadir", close: "Cerrar", new: "Nuevo", saved: "Guardado", deleted: "Eliminado",
