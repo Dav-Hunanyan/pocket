@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.7.0";
+const APP_VERSION = "2.7.1";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -350,6 +350,10 @@ function placeIco(p, size) {
   if (isClassic()) return `<span class="ico" style="width:${size}px;height:${size}px;border-radius:${size / 2}px">${svg(p.icon)}</span>`;
   return `<span class="emo" style="width:${size}px;height:${size}px;border-radius:${size / 2}px;font-size:${Math.round(size * 0.5)}px;background:${tint(placeColor(p), 0.14)}">${placeEmoji(p)}</span>`;
 }
+// a soft coloured circle with an icon or a letter inside (plain grey in black & white)
+const colIco = (inner, col) => isClassic() ? `<span class="ico">${inner}</span>` : `<span class="ico" style="background:${tint(col, 0.13)};color:${col}">${inner}</span>`;
+const ACT_COLOR = { money: "#0D9488", notes: "#D97706", rem: "#2563EB", debts: "#16A34A", sav: "#0D9488", habits: "#7C3AED", other: "#6B7280" };
+const SAV_COLOR = { dep: "#0D9488", stock: "#2563EB", crypto: "#CA8A04", goal: "#DB2777" };
 const catIco = (c, extra) => { const col = catColor(c); return `<span class="ico" style="background:${tint(col, 0.13)};color:${col}${extra || ""}">${svg(c.icon, 1.9)}</span>`; };
 
 /* ---------------- money math ---------------- */
@@ -615,7 +619,7 @@ function debtTotal(x) { return x.moves.filter(m => m.amt > 0).reduce((s, m) => s
 function scrDebts() {
   const open = D.debts.filter(x => !x.done), inn = open.filter(x => x.dir === "in"), out = open.filter(x => x.dir === "out"), paid = D.debts.filter(x => x.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
   const ppl = a => { const n = new Set(a.map(x => x.name.trim().toLowerCase())).size; return n === 1 ? t("one_person") : t("n_people", { n }); };
-  const row = x => { const last = x.moves[x.moves.length - 1]; return `<button class="row" data-a="openDebt" data-id="${x.id}"><span class="ico">${esc((x.name.trim()[0] || "?").toUpperCase())}</span><div class="grow"><div class="t clip ${x.done ? "faint" : ""}">${esc(x.name)}</div><div class="s clip">${esc([x.note, x.done ? t("paid_on", { d: shortDay(last.date) }) : t("since", { d: shortDay(x.moves[0].date) }), x.moves.length > 1 ? t("n_moves", { n: x.moves.length }) : ""].filter(Boolean).join(" · "))}</div></div>
+  const row = x => { const last = x.moves[x.moves.length - 1]; return `<button class="row" data-a="openDebt" data-id="${x.id}">${colIco(esc((x.name.trim()[0] || "?").toUpperCase()), catColor({ id: x.name.trim().toLowerCase() }))}<div class="grow"><div class="t clip ${x.done ? "faint" : ""}">${esc(x.name)}</div><div class="s clip">${esc([x.note, x.done ? t("paid_on", { d: shortDay(last.date) }) : t("since", { d: shortDay(x.moves[0].date) }), x.moves.length > 1 ? t("n_moves", { n: x.moves.length }) : ""].filter(Boolean).join(" · "))}</div></div>
     <span class="t num ${x.done ? "strike" : x.dir === "in" ? "pos" : "neg"}">${x.dir === "in" ? "+" : "−"}${fmt(x.done ? debtTotal(x) : x.amount)}</span>${svg("chev", 2)}</button>`; };
   const grp = (name, a) => a.length ? `<div class="label">${esc(name)}</div><div class="list">${a.map(row).join("")}</div>` : "";
   return `<div class="body sub">${topBack(t("notes"))}<h1 class="h1">${esc(t("debts"))}</h1>
@@ -633,10 +637,10 @@ function scrDebt(id) {
     <h1 class="h1">${esc(x.name)}</h1>
     <div class="card" style="display:flex;flex-direction:column;gap:8px"><span class="over">${esc(x.done ? t("paid") : x.dir === "in" ? t("owes_you") : t("you_owe"))}</span>
       <span class="big ${x.done ? "faint" : x.dir === "in" ? "pos" : "neg"}">${fmt(x.amount)}</span>${x.note ? `<span class="s">${esc(x.note)}</span>` : ""}</div>
-    <div class="tiles two"><button class="tile" data-a="moveAdd" data-v="more" style="flex-direction:row;align-items:center;gap:10px"><span class="ico dark">${svg("plus", 2.2)}</span><span class="t">${esc(t(x.dir === "in" ? "in_more" : "out_more"))}</span></button>
-      <button class="tile" data-a="moveAdd" data-v="back" style="flex-direction:row;align-items:center;gap:10px;${x.done ? "opacity:.35;pointer-events:none" : ""}"><span class="ico">${svg("check", 2.2)}</span><span class="t">${esc(t(x.dir === "in" ? "in_back" : "out_back"))}</span></button></div>
+    <div class="tiles two"><button class="tile" data-a="moveAdd" data-v="more" style="flex-direction:row;align-items:center;gap:10px"><span class="ico" style="background:var(--acc);color:var(--on-acc)">${svg("plus", 2.2)}</span><span class="t">${esc(t(x.dir === "in" ? "in_more" : "out_more"))}</span></button>
+      <button class="tile" data-a="moveAdd" data-v="back" style="flex-direction:row;align-items:center;gap:10px;${x.done ? "opacity:.35;pointer-events:none" : ""}">${colIco(svg("check", 2.2), "#16A34A")}<span class="t">${esc(t(x.dir === "in" ? "in_back" : "out_back"))}</span></button></div>
     <div class="label">${esc(t("history"))}</div>
-    <div class="list">${moves.map(m => `<button class="row" data-a="moveTap" data-id="${m.id}"><span class="ico">${svg(m.amt > 0 ? "up" : "down", 2)}</span><div class="grow"><div class="t">${esc(mvLabel(x, m))}</div><div class="s clip">${esc([dayLabel(m.date), m.note, m.tx ? t("in_money") : ""].filter(Boolean).join(" · "))}</div></div><span class="t num">${m.amt > 0 ? "+" : "−"}${fmt(Math.abs(m.amt))}</span></button>`).join("")}</div>
+    <div class="list">${moves.map(m => `<button class="row" data-a="moveTap" data-id="${m.id}">${colIco(svg(m.amt > 0 ? "up" : "down", 2), m.amt > 0 ? "#D97706" : "#16A34A")}<div class="grow"><div class="t">${esc(mvLabel(x, m))}</div><div class="s clip">${esc([dayLabel(m.date), m.note, m.tx ? t("in_money") : ""].filter(Boolean).join(" · "))}</div></div><span class="t num">${m.amt > 0 ? "+" : "−"}${fmt(Math.abs(m.amt))}</span></button>`).join("")}</div>
     <div class="hint">${esc(t("move_hint"))}</div></div>`;
 }
 
@@ -662,11 +666,11 @@ function scrSavings() {
       if (di) { sub = t("earned", { a: fmt(di.sofar, true) }); subCls = "pos"; extra = (di.ended ? t("ended") + " · " : "") + t("at_end", { a: fmt(di.total, true) }); }
       else { sub = t("per_month", { a: fmt(x.amd * x.rate / 100 / 12, true) }); subCls = "pos"; }
     }
-    if (x.g === "goal" && x.target) { const p = Math.min(100, Math.round(x.amd / x.target * 100)); sub = x.amd >= x.target ? t("reached") : t("to_go", { a: fmt(x.target - x.amd) }); bar = `<div class="track" style="height:6px;margin-top:6px"><div class="fill" style="width:${p}%"></div></div>`; }
+    if (x.g === "goal" && x.target) { const p = Math.min(100, Math.round(x.amd / x.target * 100)); sub = x.amd >= x.target ? t("reached") : t("to_go", { a: fmt(x.target - x.amd) }); bar = `<div class="track" style="height:6px;margin-top:6px"><div class="fill" style="width:${p}%;background:${isClassic() ? "var(--ink)" : SAV_COLOR.goal}"></div></div>`; }
     const detail = x.g === "goal" && x.target ? t("of_target", { p: Math.min(100, Math.round(x.amd / x.target * 100)), a: fmt(x.target) }) : [x.detail, x.g === "dep" && x.rate ? String(x.rate).replace(".", ",") + "%" : "", x.g === "dep" && (x.start || x.ends) ? (x.start ? yDay(x.start) : "…") + " – " + (x.ends ? yDay(x.ends) : "…") : ""].filter(Boolean).join(" · ");
     return `<div class="row">${UI.savEdit ? `<button class="minus" data-a="delSaving" data-id="${x.id}" aria-label="${esc(t("delete"))}">−</button>` : ""}
       <button class="grow" data-a="editSaving" data-id="${x.id}" style="display:flex;align-items:center;gap:12px;background:none;border:0;padding:0;text-align:left;cursor:pointer;min-width:0">
-      <span class="ico">${svg(icon)}</span><div class="grow"><div class="t clip">${esc(x.name)}</div>${detail ? `<div class="s ${x.g === "dep" ? "" : "clip"}">${esc(detail)}</div>` : ""}${extra ? `<div class="s clip">${esc(extra)}</div>` : ""}${bar}</div>
+      ${colIco(svg(icon), SAV_COLOR[x.g])}<div class="grow"><div class="t clip">${esc(x.name)}</div>${detail ? `<div class="s ${x.g === "dep" ? "" : "clip"}">${esc(detail)}</div>` : ""}${extra ? `<div class="s clip">${esc(extra)}</div>` : ""}${bar}</div>
       <div class="end"><div class="t num">${esc(main)}</div>${sub ? `<div class="s num ${subCls}">${esc(sub)}</div>` : ""}</div></button></div>`;
   };
   return `<div class="body sub">${topBack(t("money"), D.savings.length ? `<button class="act" data-a="savEdit">${esc(UI.savEdit ? t("done") : t("edit"))}</button>` : "")}
@@ -729,7 +733,7 @@ function scrActivity() {
   const filters = [["all", t("all")], ["money", t("money")], ["debts", t("debts")], ["sav", t("savings")], ["notes", t("notes")], ["rem", t("reminders")], ["habits", t("habits")]];
   return `<div class="body sub">${topBack(t("settings"))}<h1 class="h1">${esc(t("activity"))}</h1>
     <div class="chips" style="flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px">${filters.map(([k, n]) => `<button class="chip ${f === k ? "on" : ""}" data-a="actFilter" data-v="${k}" style="flex:none">${esc(n)}</button>`).join("")}</div>
-    ${Object.keys(days).length ? Object.keys(days).map(d => `<div class="label">${esc(dayLabel(d))}</div><div class="list">${days[d].map(a => { const g = ACT_GROUP(a.k), tm = new Date(a.at); return `<div class="row"><span class="ico">${svg(ACT_ICON[g])}</span><div class="grow"><div class="t">${esc(L().act[a.k] || STR.en.act[a.k] || a.k)}</div>${a.d ? `<div class="s">${esc(a.d)}</div>` : ""}</div><span class="s num">${pad2(tm.getHours())}:${pad2(tm.getMinutes())}</span></div>`; }).join("")}</div>`).join("") : `<div class="card empty">${esc(t("no_activity"))}</div>`}
+    ${Object.keys(days).length ? Object.keys(days).map(d => `<div class="label">${esc(dayLabel(d))}</div><div class="list">${days[d].map(a => { const g = ACT_GROUP(a.k), tm = new Date(a.at); return `<div class="row">${colIco(svg(ACT_ICON[g]), ACT_COLOR[g])}<div class="grow"><div class="t">${esc(L().act[a.k] || STR.en.act[a.k] || a.k)}</div>${a.d ? `<div class="s">${esc(a.d)}</div>` : ""}</div><span class="s num">${pad2(tm.getHours())}:${pad2(tm.getMinutes())}</span></div>`; }).join("")}</div>`).join("") : `<div class="card empty">${esc(t("no_activity"))}</div>`}
   </div>`;
 }
 function scrHist() {
@@ -793,7 +797,7 @@ function scrDay(d) {
     <div class="label">${esc(t("money"))}</div>
     ${list.length ? `<div class="list">${list.map(x => { const c = catOf(x.cat); return `<button class="row" data-a="editTx" data-id="${x.id}">${catIco(c)}<div class="grow"><div class="t clip">${esc(x.note || catName(c))}</div><div class="s clip">${esc(catName(c))}${x.time ? " · " + x.time : ""}</div></div>
       <div class="end"><div class="t num ${x.kind === "inc" ? "pos" : ""}">${fmt(x.kind === "inc" ? x.amount : -x.amount, true)}</div>${x.orig != null && x.cur !== "AMD" ? `<div class="s num">${esc(fmtCur(x.orig, x.cur))}</div>` : ""}</div></button>`; }).join("")}</div>` : `<div class="card empty">${esc(t("nothing_day"))}</div>`}
-    ${acts.length ? `<div class="label">${esc(t("also_day"))}</div><div class="list">${acts.map(a => { const g = ACT_GROUP(a.k), tm = new Date(a.at); return `<div class="row"><span class="ico" ${g === "habits" ? 'style="background:var(--green-soft);color:var(--green)"' : ""}>${svg(ACT_ICON[g])}</span><div class="grow"><div class="t">${esc(L().act[a.k] || STR.en.act[a.k] || a.k)}</div>${a.d ? `<div class="s">${esc(a.d)}</div>` : ""}</div><span class="s num">${pad2(tm.getHours())}:${pad2(tm.getMinutes())}</span></div>`; }).join("")}</div>` : ""}
+    ${acts.length ? `<div class="label">${esc(t("also_day"))}</div><div class="list">${acts.map(a => { const g = ACT_GROUP(a.k), tm = new Date(a.at); return `<div class="row">${colIco(svg(ACT_ICON[g]), ACT_COLOR[g])}<div class="grow"><div class="t">${esc(L().act[a.k] || STR.en.act[a.k] || a.k)}</div>${a.d ? `<div class="s">${esc(a.d)}</div>` : ""}</div><span class="s num">${pad2(tm.getHours())}:${pad2(tm.getMinutes())}</span></div>`; }).join("")}</div>` : ""}
   </div>`;
 }
 function snapLine(c) { if (!c) return ""; return [[c.tx, "sl_tx"], [c.debts, "sl_debts"], [c.savings, "sl_sav"], [c.notes, "sl_notes"], [c.rem, "sl_rem"], [c.habits, "sl_hab"]].map(([n, k]) => t(k, { n })).join(" · "); }
