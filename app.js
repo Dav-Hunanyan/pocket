@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.4.2";
+const APP_VERSION = "2.5.0";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -324,6 +324,13 @@ function closeSheet() { const v = $("#veil"); if (v) v.remove(); SHEET = null; }
 function act(k, d) { D.activity.push({ at: Date.now(), k, d: d || "" }); if (D.activity.length > 2000) D.activity.splice(0, D.activity.length - 2000); }
 const txLine = x => [fmt(x.amount) + (x.cur && x.cur !== "AMD" ? " (" + fmtCur(x.orig, x.cur) + ")" : ""), catName(catOf(x.cat)), x.note].filter(Boolean).join(" · ");
 
+/* ---------------- category colours ---------------- */
+const CAT_COLORS = { groceries: "#16A34A", transport: "#2563EB", restaurants: "#EA580C", subscriptions: "#7C3AED", home: "#0D9488", shopping: "#DB2777", phone: "#0284C7", health: "#DC2626", bills: "#CA8A04", fun: "#4F46E5", gifts: "#E11D48", travel: "#0891B2", loans: "#475569", other: "#6B7280", salary: "#16A34A", side: "#0D9488", gift_in: "#E11D48", loans_in: "#475569", other_in: "#6B7280" };
+const PALETTE = ["#0D9488", "#2563EB", "#EA580C", "#7C3AED", "#DB2777", "#0284C7", "#CA8A04", "#4F46E5", "#16A34A", "#E11D48", "#0891B2", "#9333EA"];
+function catColor(c) { if (!c) return "#6B7280"; if (c.key && CAT_COLORS[c.key]) return CAT_COLORS[c.key]; let h = 0; for (const ch of String(c.id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
+function tint(hex, a) { const n = parseInt(hex.slice(1), 16); return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")"; }
+const catIco = (c, extra) => { const col = catColor(c); return `<span class="ico" style="background:${tint(col, 0.13)};color:${col}${extra || ""}">${svg(c.icon, 1.9)}</span>`; };
+
 /* ---------------- money math ---------------- */
 const allCats = () => D.cats.exp.concat(D.cats.inc);
 const catOf = id => allCats().find(c => c.id === id) || D.cats.exp.find(c => c.id === "other");
@@ -400,15 +407,43 @@ function streak(h) { let d = today(); if (!h.log[d]) d = addDays(d, -1); let n =
 function habitSub(h) { if (h.per >= 7) { const s = streak(h); return s ? t("streak", { n: s }) : (h.log[today()] ? "" : t("due_today")); } return t("this_week", { a: habitWeek(h), b: h.per }); }
 
 /* ================= screens ================= */
+function gauge(k) {
+  const exp = monthTx(k, "exp"), total = sum(exp), budget = D.settings.budgets[k], N = 48;
+  const by = {}; exp.forEach(x => by[x.cat] = (by[x.cat] || 0) + x.amount);
+  const cats = Object.keys(by).sort((a, b) => by[b] - by[a]);
+  const bounds = []; let acc = 0; cats.forEach(id => { acc += by[id]; bounds.push([acc / (total || 1), catColor(catOf(id))]); });
+  const filled = !total ? 0 : budget ? Math.min(N, Math.round(N * total / budget)) : N;
+  let ticks = "";
+  for (let i = 0; i < N; i++) {
+    const a = -130 + 260 * i / (N - 1);
+    let col = "#E3E6EA";
+    if (i < filled) { const f = (i + 0.5) / filled; col = (bounds.find(b => f <= b[0]) || bounds[bounds.length - 1])[1]; }
+    if (budget && total > budget && i < filled) col = "#D92D20";
+    ticks += `<i style="background:${col};transform:translate(-50%,-50%) rotate(${a}deg) translateY(-146px)"></i>`;
+  }
+  const dl = daysLeftIn(k), left = budget ? budget - total : 0;
+  const label = budget ? t("left_in", { m: monthName(k) }) : t("spent_in", { m: monthName(k) });
+  const big = budget ? fmt(left) : fmt(total);
+  const sub = budget ? (left < 0 ? t("over_by", { a: fmt(-left) }) : t("spent_of", { a: fmt(total), b: fmt(budget) }) + (dl ? " · " + t("per_day", { a: fmt(left / dl) }) : "")) : (total ? t("tap_month") : t("no_tx", { m: monthName(k) }));
+  return `<div style="display:flex;flex-direction:column;align-items:center">
+    <button class="pill" data-a="go" data-v="hist"><i class="pdot"></i><i class="pdot" style="margin-right:4px"></i>${esc(monthName(k))}</button>
+    <div class="gauge">${ticks}
+      <div class="gmid"><span class="s" style="font-size:15px;font-weight:600">${esc(label)}</span>
+        <span class="num" style="font-size:40px;font-weight:700;letter-spacing:-1px;color:${budget ? (left < 0 ? "#D92D20" : "#16803C") : "#0F0F12"}">${big}</span>
+        <span class="s" style="text-align:center;max-width:240px">${esc(sub)}</span>
+        <button class="gbtn ${budget ? "outline" : ""}" data-a="budget" style="margin-top:8px">${esc(budget ? t("edit_budget") : t("set_budget").replace("+ ", ""))}</button></div></div></div>
+    ${cats.length ? `<div class="list">${cats.slice(0, 5).map(id => { const c = catOf(id), p = by[id] / total * 100; return `<div class="row">${catIco(c)}<div class="grow" style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px"><span class="t clip">${esc(catName(c))}</span><span class="t num">${fmt(by[id])}</span></div><div style="display:flex;align-items:center;gap:10px"><div class="track grow" style="height:6px"><div class="fill" style="width:${p}%;background:${catColor(c)}"></div></div><span class="s num" style="width:34px;text-align:right">${Math.round(p)}%</span></div></div></div>`; }).join("")}
+      <button class="row" data-a="tab" data-v="money" style="justify-content:center"><span class="t" style="color:#16803C">${esc(cats.length > 5 ? t("all_cats", { n: cats.length }) : t("money"))}</span></button></div>` : ""}`;
+}
 function scrToday() {
   const d = new Date(), now = today();
   const rems = D.reminders.filter(r => !r.done && r.date && r.date <= now).sort(remSort);
   const hs = D.habits, doneH = hs.filter(h => h.log[now]).length;
   const pins = D.notes.filter(n => n.pinned).sort((a, b) => b.at - a.at).slice(0, 4);
-  return `<div class="body">
-    <div class="top" style="align-items:flex-end"><div><div class="over">${esc(L().wd_long[d.getDay()] + ", " + d.getDate() + " " + L().months[d.getMonth()])}</div><h1 class="h1" style="padding:0">${esc(t("today"))}</h1></div>
+  return `<div class="body" style="gap:14px">
+    <div class="top"><span style="font-size:20px;font-weight:700;letter-spacing:-.3px">${esc(L().wd_long[d.getDay()] + ", " + d.getDate() + " " + L().months[d.getMonth()])}</span>
       <button class="round" data-a="go" data-v="settings" aria-label="${esc(t("settings"))}">${svg("gear", 2)}</button></div>
-    ${moneyCard(curMonth(), true)}
+    ${gauge(curMonth())}
     <div class="sec"><h2>${esc(t("reminders"))}</h2><button class="act" style="padding:0" data-a="tab" data-v="rem">${esc(t("see_all"))}</button></div>
     ${rems.length ? `<div class="list">${rems.slice(0, 5).map(remRow).join("")}</div>` : `<div class="card empty" style="padding:18px">${esc(t("nothing_due"))}</div>`}
     <div class="sec"><h2>${esc(t("habits"))}</h2>${hs.length ? `<span class="s">${esc(t("n_of_m_done", { a: doneH, b: hs.length }))}</span>` : ""}</div>
@@ -494,7 +529,7 @@ function scrMoney() {
   const hist = Object.keys(days).sort().reverse().map(d => {
     const list = days[d].sort((a, b) => (b.time || "").localeCompare(a.time || "") || b.at - a.at), net = list.reduce((s, x) => s + (x.kind === "inc" ? x.amount : -x.amount), 0);
     return `<div class="sec" style="margin-top:2px"><span class="s" style="font-weight:600">${esc(dayLabel(d))}</span><span class="s num ${net > 0 ? "pos" : ""}">${fmt(net, true)}</span></div>
-      <div class="list">${list.map(x => { const c = catOf(x.cat); return `<button class="row" data-a="editTx" data-id="${x.id}"><span class="ico">${svg(c.icon)}</span><div class="grow"><div class="t clip">${esc(x.note || catName(c))}</div><div class="s clip">${esc(catName(c))}${x.time ? " · " + x.time : ""}</div></div>
+      <div class="list">${list.map(x => { const c = catOf(x.cat); return `<button class="row" data-a="editTx" data-id="${x.id}">${catIco(c)}<div class="grow"><div class="t clip">${esc(x.note || catName(c))}</div><div class="s clip">${esc(catName(c))}${x.time ? " · " + x.time : ""}</div></div>
         <div class="end"><div class="t num ${x.kind === "inc" ? "pos" : ""}">${fmt(x.kind === "inc" ? x.amount : -x.amount, true)}</div>${x.orig != null && x.cur !== "AMD" ? `<div class="s num">${esc(fmtCur(x.orig, x.cur))}</div>` : ""}</div></button>`; }).join("")}</div>`;
   }).join("");
   return `<div class="body">
@@ -504,10 +539,11 @@ function scrMoney() {
         <span style="font-size:14px;font-weight:600;min-width:74px;text-align:center">${esc(monthName(k))}</span>
         <button class="round" style="width:36px;height:36px;${isCur ? "opacity:.25;pointer-events:none" : ""}" data-a="month" data-v="1" aria-label="Next month">${svg("chev", 2.2)}</button></div></div>
     ${moneyCard(k, false)}
-    ${cats.length ? `<div class="sec"><h2>${esc(t("by_category"))}</h2></div><div class="list">${cats.map(id => { const c = catOf(id), p = by[id] / spent * 100; return `<div class="row"><span class="ico">${svg(c.icon)}</span><div class="grow" style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px"><span class="t clip">${esc(catName(c))}</span><span class="t num">${fmt(by[id])}</span></div><div style="display:flex;align-items:center;gap:10px"><div class="track grow" style="height:6px"><div class="fill" style="width:${p}%"></div></div><span class="s num" style="width:34px;text-align:right">${Math.round(p)}%</span></div></div></div>`; }).join("")}</div>` : ""}
+    ${cats.length ? `<div class="sec"><h2>${esc(t("by_category"))}</h2></div><div class="list">${cats.map(id => { const c = catOf(id), p = by[id] / spent * 100; return `<div class="row">${catIco(c)}<div class="grow" style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px"><span class="t clip">${esc(catName(c))}</span><span class="t num">${fmt(by[id])}</span></div><div style="display:flex;align-items:center;gap:10px"><div class="track grow" style="height:6px"><div class="fill" style="width:${p}%;background:${catColor(c)}"></div></div><span class="s num" style="width:34px;text-align:right">${Math.round(p)}%</span></div></div></div>`; }).join("")}</div>` : ""}
     <div class="tiles two">
       <div class="card" style="padding:16px"><div class="s">${esc(t("income"))}</div><div class="t num pos" style="font-size:20px">${fmt(sum(inc), true)}</div></div>
       <button class="card tile" style="padding:16px;gap:0" data-a="go" data-v="debts"><div class="s">${esc(t("owed_to_you"))}</div><div class="t num" style="font-size:20px">${fmt(owed)}</div></button></div>
+    <button class="list row" data-a="go" data-v="hist" style="border-radius:24px"><span class="ico" style="background:#E7F6EC;color:#16803C">${svg("clock")}</span><div class="grow"><div class="t">${esc(t("history"))}</div><div class="s">${esc(t("hist_sub"))}</div></div>${svg("chev", 2)}</button>
     <button class="list row" data-a="go" data-v="savings" style="border-radius:24px"><span class="ico dark">${svg("trend")}</span><div class="grow"><div class="t">${esc(t("savings_inv"))}</div><div class="s">${esc(D.savings.length === 1 ? t("one_item") : t("n_items", { n: D.savings.length }))}</div></div>${svg("chev", 2)}</button>
     <div class="sec"><h2>${esc(t("history"))}</h2><span class="s">${esc(t("every_day_kept"))}</span></div>
     ${hist || `<div class="card empty">${esc(t("no_tx", { m: monthName(k) }))}</div>`}</div>`;
@@ -639,6 +675,70 @@ function scrActivity() {
     ${Object.keys(days).length ? Object.keys(days).map(d => `<div class="label">${esc(dayLabel(d))}</div><div class="list">${days[d].map(a => { const g = ACT_GROUP(a.k), tm = new Date(a.at); return `<div class="row"><span class="ico">${svg(ACT_ICON[g])}</span><div class="grow"><div class="t">${esc(L().act[a.k] || STR.en.act[a.k] || a.k)}</div>${a.d ? `<div class="s">${esc(a.d)}</div>` : ""}</div><span class="s num">${pad2(tm.getHours())}:${pad2(tm.getMinutes())}</span></div>`; }).join("")}</div>`).join("") : `<div class="card empty">${esc(t("no_activity"))}</div>`}
   </div>`;
 }
+function scrHist() {
+  const year = UI.histYear || new Date().getFullYear();
+  const months = new Set(D.tx.map(x => ym(x.date))); months.add(curMonth());
+  const years = [...new Set([...months].map(k => +k.slice(0, 4)))].sort();
+  const list = [...months].filter(k => +k.slice(0, 4) === year && k <= curMonth()).sort().reverse();
+  const row = k => {
+    const exp = monthTx(k, "exp"), spent = sum(exp), inc = sum(monthTx(k, "inc"));
+    const by = {}; exp.forEach(x => by[x.cat] = (by[x.cat] || 0) + x.amount);
+    const parts = Object.keys(by).sort((a, b) => by[b] - by[a]);
+    const days = new Set(monthTx(k).map(x => x.date)).size;
+    return `<button class="row" data-a="go" data-v="month" data-id="${k}" style="flex-direction:column;align-items:stretch;gap:8px;padding:14px 16px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><span class="t">${esc(L().months[+k.slice(5) - 1])} ${k === curMonth() ? `<span class="s" style="font-weight:500">${esc(t("so_far"))}</span>` : ""}</span><span style="display:flex;align-items:center;gap:6px"><span class="t num">${fmt(spent)}</span>${svg("chev", 2)}</span></div>
+      <div style="display:flex;height:8px;border-radius:4px;overflow:hidden;gap:2px;background:#EFEFF2">${parts.map(id => `<span style="width:${by[id] / spent * 100}%;background:${catColor(catOf(id))}"></span>`).join("")}</div>
+      <div style="display:flex;justify-content:space-between"><span class="s">${esc(days === 1 ? t("one_day_entries") : t("n_days_entries", { n: days }))}</span>${inc ? `<span class="s num pos" style="font-weight:600">${fmt(inc, true)}</span>` : ""}</div></button>`;
+  };
+  return `<div class="body sub">${topBack(t("back"), years.length > 1 ? `<div class="chips">${years.map(y => `<button class="chip ${y === year ? "on" : ""}" data-a="histYear" data-v="${y}">${y}</button>`).join("")}</div>` : `<span class="pill" style="height:36px">${year}</span>`)}
+    <h1 class="h1">${esc(t("history"))}</h1><div class="hint">${esc(t("hist_hint"))}</div>
+    <div class="list">${list.map(row).join("")}</div></div>`;
+}
+function scrMonth(k) {
+  const [y, m] = k.split("-").map(Number), first = new Date(y, m - 1, 1), nd = new Date(y, m, 0).getDate();
+  const exp = monthTx(k, "exp"), inc = monthTx(k, "inc");
+  const byDay = {}; exp.forEach(x => byDay[x.date] = (byDay[x.date] || 0) + x.amount);
+  const max = Math.max(1, ...Object.values(byDay)), now = today();
+  let cells = ""; const lead = (first.getDay() + 6) % 7;
+  for (let i = 0; i < lead; i++) cells += `<span></span>`;
+  for (let d = 1; d <= nd; d++) {
+    const key = k + "-" + pad2(d), v = byDay[key] || 0, future = key > now, r = v / max;
+    const bg = future ? "#FAFAFB" : !v ? "#F1F1F4" : r > 0.66 ? "#16A34A" : "rgba(22,163,74," + (0.18 + r * 0.6).toFixed(2) + ")";
+    const ink = future ? "#C4C4CC" : v && r > 0.66 ? "#FFF" : "#0F0F12";
+    cells += `<button data-a="go" data-v="day" data-id="${key}" ${future ? "disabled" : ""} style="height:40px;border-radius:10px;border:0;background:${bg};color:${ink};font-size:14px;font-weight:600;${key === now ? "box-shadow:0 0 0 2px #0F0F12;" : ""}">${d}</button>`;
+  }
+  const days = [...new Set(monthTx(k).map(x => x.date))].sort().reverse();
+  const wd = L().wd; const head = [1, 2, 3, 4, 5, 6, 0].map(i => `<span class="s">${esc(wd[i])}</span>`).join("");
+  return `<div class="body sub">${topBack(t("history"))}<h1 class="h1">${esc(L().months[m - 1] + " " + y)}</h1>
+    <div class="tiles two"><div class="card" style="padding:16px"><div class="s">${esc(t("spent"))}</div><div class="t num" style="font-size:20px">${fmt(sum(exp))}</div></div>
+      <div class="card" style="padding:16px"><div class="s">${esc(t("income"))}</div><div class="t num pos" style="font-size:20px">${fmt(sum(inc), true)}</div></div></div>
+    <div class="card" style="padding:14px 12px;display:flex;flex-direction:column;gap:8px">
+      <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center">${head}</div>
+      <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px">${cells}</div></div>
+    ${days.length ? `<div class="label">${esc(t("days"))}</div><div class="list">${days.map(d => {
+      const list = monthTx(k).filter(x => x.date === d), sp = sum(list.filter(x => x.kind === "exp")), ic = sum(list.filter(x => x.kind === "inc"));
+      const dots = [...new Set(list.map(x => x.cat))].slice(0, 6).map(id => `<span style="width:8px;height:8px;border-radius:4px;background:${catColor(catOf(id))}"></span>`).join("");
+      const dd = parseD(d);
+      return `<button class="row" data-a="go" data-v="day" data-id="${d}"><div class="grow"><div class="t">${esc(L().wd_long[dd.getDay()] + ", " + shortDay(d))}${d === now ? " · " + esc(t("today")).toLowerCase() : ""}</div>
+        <div style="display:flex;align-items:center;gap:6px;margin-top:4px">${dots}<span class="s">${esc(list.length === 1 ? t("one_entry") : t("n_entries", { n: list.length }))}</span></div></div>
+        <div class="end"><div class="t num">${sp ? fmt(sp) : ""}</div>${ic ? `<div class="s num pos" style="font-weight:600">${fmt(ic, true)}</div>` : ""}</div>${svg("chev", 2)}</button>`;
+    }).join("")}</div>` : `<div class="card empty">${esc(t("no_tx", { m: L().months[m - 1] }))}</div>`}</div>`;
+}
+function scrDay(d) {
+  const list = D.tx.filter(x => x.date === d).sort((a, b) => (a.time || "").localeCompare(b.time || "") || a.at - b.at);
+  const sp = sum(list.filter(x => x.kind === "exp")), ic = sum(list.filter(x => x.kind === "inc"));
+  const acts = D.activity.filter(a => ds(new Date(a.at)) === d && !/_(exp|inc)$/.test(a.k));
+  const dd = parseD(d);
+  return `<div class="body sub">${topBack(L().months[dd.getMonth()])}
+    <div style="padding:0 4px"><div class="over">${esc(L().wd_long[dd.getDay()])}</div><h1 class="h1" style="padding:0">${esc(dd.getDate() + " " + L().months[dd.getMonth()])}</h1></div>
+    <div class="tiles two"><div class="card" style="padding:16px"><div class="s">${esc(t("spent"))}</div><div class="t num" style="font-size:20px">${fmt(sp)}</div></div>
+      <div class="card" style="padding:16px"><div class="s">${esc(t("income"))}</div><div class="t num ${ic ? "pos" : "faint"}" style="font-size:20px">${fmt(ic, true)}</div></div></div>
+    <div class="label">${esc(t("money"))}</div>
+    ${list.length ? `<div class="list">${list.map(x => { const c = catOf(x.cat); return `<button class="row" data-a="editTx" data-id="${x.id}">${catIco(c)}<div class="grow"><div class="t clip">${esc(x.note || catName(c))}</div><div class="s clip">${esc(catName(c))}${x.time ? " · " + x.time : ""}</div></div>
+      <div class="end"><div class="t num ${x.kind === "inc" ? "pos" : ""}">${fmt(x.kind === "inc" ? x.amount : -x.amount, true)}</div>${x.orig != null && x.cur !== "AMD" ? `<div class="s num">${esc(fmtCur(x.orig, x.cur))}</div>` : ""}</div></button>`; }).join("")}</div>` : `<div class="card empty">${esc(t("nothing_day"))}</div>`}
+    ${acts.length ? `<div class="label">${esc(t("also_day"))}</div><div class="list">${acts.map(a => { const g = ACT_GROUP(a.k), tm = new Date(a.at); return `<div class="row"><span class="ico" ${g === "habits" ? 'style="background:#E7F6EC;color:#16A34A"' : ""}>${svg(ACT_ICON[g])}</span><div class="grow"><div class="t">${esc(L().act[a.k] || STR.en.act[a.k] || a.k)}</div>${a.d ? `<div class="s">${esc(a.d)}</div>` : ""}</div><span class="s num">${pad2(tm.getHours())}:${pad2(tm.getMinutes())}</span></div>`; }).join("")}</div>` : ""}
+  </div>`;
+}
 function snapLine(c) { if (!c) return ""; return [[c.tx, "sl_tx"], [c.debts, "sl_debts"], [c.savings, "sl_sav"], [c.notes, "sl_notes"], [c.rem, "sl_rem"], [c.habits, "sl_hab"]].map(([n, k]) => t(k, { n })).join(" · "); }
 function scrLog() {
   setTimeout(() => idbAll("log").then(list => {
@@ -664,7 +764,7 @@ function scrCats() {
       <div class="iconpick">${PICK_ICONS.map(i => `<button class="${NEWCAT.icon === i ? "on" : ""}" data-a="pickIcon" data-v="${i}" aria-label="${i}">${svg(i)}</button>`).join("")}</div></div>
     ${isPlace ? "" : `<div class="label">${esc(t("most_used"))}</div>`}
     <div class="list">${list.map(c => `<div class="row">${FIXED.includes(c.id) ? `<span style="width:26px"></span>` : `<button class="minus" data-a="delCat" data-id="${c.id}" aria-label="${esc(t("delete"))} ${esc(catName(c))}">−</button>`}
-      <span class="ico">${svg(c.icon)}</span><div class="grow"><div class="t">${esc(catName(c))}</div>${sub(c) ? `<div class="s">${esc(sub(c))}</div>` : ""}</div></div>`).join("")}</div>
+      ${isPlace ? `<span class="ico">${svg(c.icon)}</span>` : catIco(c)}<div class="grow"><div class="t">${esc(catName(c))}</div>${sub(c) ? `<div class="s">${esc(sub(c))}</div>` : ""}</div></div>`).join("")}</div>
     <div class="hint">${esc(isPlace ? t("place_delete_hint") : t("cat_delete_hint"))}</div></div>`;
 }
 
@@ -676,7 +776,7 @@ function render() {
   let html;
   if (top) {
     const [v, id] = top;
-    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "savings" ? scrSavings() : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
+    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "hist" ? scrHist() : v === "month" ? scrMonth(id) : v === "day" ? scrDay(id) : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "savings" ? scrSavings() : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
   } else {
     html = { today: scrToday, notes: scrNotes, rem: scrRem, money: scrMoney, habits: scrHabits }[UI.tab]() +
       `<button class="fab" data-a="fab" aria-label="${esc(t("add"))}">${svg("plus", 2.4)}</button>` + tabbar();
@@ -721,7 +821,7 @@ function sheetAdd() {
         ${curs.length > 1 ? `<div class="chips" style="justify-content:center">${curs.map(c => `<button class="chip ${q.cur === c ? "on" : ""}" style="${q.cur === c ? "" : "background:#FFF"}" data-a="qaCur" data-v="${c}">${CURS[c]} ${c}</button>`).join("")}</div>` : ""}</div>
       ${q.cur !== "AMD" ? `<label class="field" style="border:1.5px solid #0F0F12;background:#FFF"><span class="s">${esc(t("paid_in_dram"))}</span><input id="qaAmd" class="amt" data-q="amd" inputmode="decimal" value="${esc(q.amd)}" placeholder="0"><span class="s" style="margin-top:4px">${esc(t("rate_hint", { c: q.cur, r: rate(q.cur) }))}</span></label>` : ""}
       <div class="sec" style="margin:0"><span class="label" style="margin:0;padding:0">${esc(t("most_used"))}</span><button class="act" style="padding:0;font-size:14px" data-a="qaEditCats">${esc(t("edit"))}</button></div>
-      <div class="catgrid">${shown.map(c => `<button class="cat ${q.cat === c.id ? "on" : ""}" data-a="qaCat" data-v="${c.id}"><span class="ico">${svg(c.icon)}</span><span>${esc(catName(c))}</span></button>`).join("")}
+      <div class="catgrid">${shown.map(c => `<button class="cat ${q.cat === c.id ? "on" : ""}" data-a="qaCat" data-v="${c.id}">${q.cat === c.id ? `<span class="ico" style="background:${catColor(c)};color:#FFF">${svg(c.icon, 1.9)}</span>` : catIco(c)}<span>${esc(catName(c))}</span></button>`).join("")}
         ${shown.length < cats.length ? `<button class="cat" data-a="qaAllCats"><span class="ico">${svg("dots")}</span><span>${esc(t("more"))}</span></button>` : ""}</div>
       <label class="field"><span class="s">${esc(t("note_field"))}</span><input data-q="note" value="${esc(q.note)}" maxlength="80"></label>
       <label class="field"><span class="s">${esc(t("date"))}</span><input type="date" data-q="date" value="${esc(q.date)}" max="${addDays(today(), 366)}"></label>`;
@@ -929,11 +1029,12 @@ async function updateRates() {
 /* ================= actions ================= */
 const A = {
   tab: (el) => { UI.tab = el.dataset.v; UI.stack = []; closeSheet(); render(); window.scrollTo(0, 0); },
-  go: (el) => go(el.dataset.v), pop: () => pop(), close: () => closeSheet(),
+  go: (el) => go(el.dataset.v, el.dataset.id),
+  histYear: (el) => { UI.histYear = +el.dataset.v; render(); }, pop: () => pop(), close: () => closeSheet(),
   fab: () => { const k = { today: "exp", notes: "note", rem: "rem", money: "exp" }[UI.tab]; if (UI.tab === "habits") return A.newHabit(); openAdd(k); },
   // money
   month: (el) => { const [y, m] = (UI.month || curMonth()).split("-").map(Number); const d = new Date(y, m - 1 + Number(el.dataset.v), 1); const k = ds(d).slice(0, 7); UI.month = k >= curMonth() ? null : k; render(); },
-  budget: () => openSheet(sheetBudget),
+  budget: () => { if (!UI.stack.length && UI.tab === "today") UI.month = null; openSheet(sheetBudget); },
   budgetSave: () => { const v = amt($("#bAmt").value); if (v <= 0) { toast(t("enter_amount")); return; } D.settings.budgets[UI.month || curMonth()] = Math.round(v); act("set_budget", monthName(UI.month || curMonth()) + " · " + fmt(v)); save(); closeSheet(); render(); },
   budgetDel: () => { delete D.settings.budgets[UI.month || curMonth()]; act("del_budget", monthName(UI.month || curMonth())); save(); closeSheet(); render(); },
   editTx: (el) => { const x = D.tx.find(y => y.id === el.dataset.id); if (x) openAdd(x.kind, { tx: x }); },

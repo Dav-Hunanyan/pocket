@@ -128,3 +128,14 @@ a{color:inherit;text-decoration:none}
 @keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 .linkbtn{background:none;border:0;font-size:15px;font-weight:600;color:#55555C;cursor:pointer;padding:8px}
 .row>svg,.card>svg{width:20px;height:20px;flex:none;color:#A1A1AA}
+/* 2.5: green accent and coloured categories */
+.tab.on{color:#16803C;background:#E7F6EC}
+.fab{background:#16A34A;box-shadow:0 8px 20px rgba(22,163,74,.35)}
+.htick.on,.tick.on{background:#16A34A;border-color:#16A34A}
+.pill{display:inline-flex;align-items:center;gap:4px;height:40px;padding:0 16px;border-radius:20px;background:#FFF;font-size:16px;font-weight:700;border:0;cursor:pointer;color:#0F0F12}
+.pdot{width:6px;height:6px;border-radius:3px;background:#C4C4CC;display:inline-block}
+.gauge{position:relative;width:340px;height:300px;max-width:100%}
+.gauge>i{position:absolute;left:170px;top:170px;width:9px;height:24px;border-radius:5px}
+.gmid{position:absolute;left:0;right:0;top:104px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.gbtn{border:0;border-radius:24px;height:48px;padding:0 26px;background:#16A34A;color:#FFF;font-size:17px;font-weight:700;cursor:pointer}
+.gbtn.outline{background:#FFF;color:#16803C;box-shadow:inset 0 0 0 1.5px #16A34A}
