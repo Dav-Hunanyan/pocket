@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#F5F5F7">
 <script>
   // pick light or dark before the page draws, so it doesn't flash
-  try { var th = localStorage.getItem("pocket.theme") || "auto"; if (th === "dark" || (th === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark"); } catch (e) {}
+  try { var th = localStorage.getItem("pocket.theme") || "auto"; if (th === "dark" || (th === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark"); if (localStorage.getItem("pocket.style") === "classic") document.documentElement.classList.add("classic"); } catch (e) {}
 </script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -23,6 +23,7 @@
 <div id="app"></div>
 <noscript>Pocket needs JavaScript.</noscript>
 <script src="i18n.js"></script>
+<script src="i18n-more.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
