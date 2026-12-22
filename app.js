@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.9.0";
+const APP_VERSION = "2.9.1";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -933,8 +933,8 @@ function sheetAdd() {
       <div class="catgrid">${shown.map(c => `<button class="cat ${q.cat === c.id ? "on" : ""}" data-a="qaCat" data-v="${c.id}">${q.cat === c.id ? `<span class="ico" style="background:${catColor(c)};color:#FFF">${svg(c.icon, 1.9)}</span>` : catIco(c)}<span>${esc(catName(c))}</span></button>`).join("")}
         ${shown.length < cats.length ? `<button class="cat" data-a="qaAllCats"><span class="ico">${svg("dots")}</span><span>${esc(t("more"))}</span></button>` : ""}</div>
       <label class="field"><span class="s">${esc(t("note_field"))}</span><input data-q="note" value="${esc(q.note)}" maxlength="80"></label>
-      <label class="field"><span class="s">${esc(t("date"))}</span><input type="date" data-q="date" value="${esc(q.date)}" max="${addDays(today(), 366)}"></label>
-      ${!q.editId && q.kind === "exp" ? `<button class="linkbtn acclink" data-a="split" style="display:flex;align-items:center;gap:8px;padding:2px 4px">${svg("user", 2)} ${esc(t("split"))}</button>` : ""}
+      <div style="display:flex;gap:10px;align-items:stretch"><label class="field" style="flex:1;min-width:0"><span class="s">${esc(t("date"))}</span><input type="date" data-q="date" value="${esc(q.date)}" max="${addDays(today(), 366)}"></label>
+      ${!q.editId && q.kind === "exp" ? `<button class="splitbtn acclink" data-a="split" aria-label="${esc(t("split"))}">${svg("user", 2)}<span>${esc(t("split_short"))}</span></button>` : ""}</div>
       ${q.editId ? (() => { const x = D.tx.find(y => y.id === q.editId); return `<div class="label" style="margin:0">${esc(t("receipt"))}</div>
         ${x && x.photo ? `<div style="display:flex;gap:10px;align-items:center"><button data-a="viewPhoto" class="rcpt" aria-label="${esc(t("receipt"))}"><img id="rcptImg" alt=""></button><button class="linkbtn danger" data-a="delPhoto">${esc(t("remove_photo"))}</button></div>`
           : `<button class="rcpt add" data-a="addPhoto">${svg("plus", 2)}<span>${esc(t("add_photo"))}</span></button>`}
@@ -956,7 +956,7 @@ function sheetAdd() {
       <div class="chips">${["none", "day", "week", "month"].map(r => `<button class="chip ${q.rep === r ? "on" : ""}" data-a="qaRep" data-v="${r}">${esc(t("rep_" + r))}</button>`).join("")}</div>
       ${q.editId ? `<button class="secondary" data-a="ics">${svg("bell")} ${esc(t("add_to_calendar"))}</button><div class="hint">${esc(t("calendar_hint"))}</div>` : ""}`;
   }
-  return `<div class="shead"><button class="act" data-a="close">${esc(t("cancel"))}</button><b>${esc(q.editId ? t("edit") : t("new"))}</b><span style="width:60px"></span></div>
+  return `<div class="shead"><button class="act" data-a="close">${esc(t("cancel"))}</button><b>${esc(q.editId ? t("edit") : t("new"))}</b><button class="act" style="font-weight:700" data-a="qaSave">${esc(t("save"))}</button></div>
     ${kinds.length ? `<div class="seg">${kinds.map(([k, n]) => `<button class="${q.kind === k ? "on" : ""}" data-a="qaKind" data-v="${k}">${esc(n)}</button>`).join("")}</div>` : ""}
     ${body}<button class="primary" data-a="qaSave">${esc(t("save"))}</button>
     ${q.editId ? `<button class="secondary danger" data-a="qaDelete">${esc(t("delete"))}</button>` : ""}`;

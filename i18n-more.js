@@ -254,7 +254,7 @@ Object.assign(STR.en, {
   trends: "Trends", trends_sub: "This month vs last month", vs_title: "{a} vs {b}", less_than: "You spent {a} less than in {m} by this day", more_than: "You spent {a} more than in {m} by this day",
   same_as: "About the same as in {m} by this day", six_months: "Last 6 months", biggest_changes: "Biggest changes", was: "{m}: {a}", legend_inc: "income", legend_spent: "spent",
   search: "Search", search_ph: "Search money", all_time: "All time", n_found: "{n} found",
-  split: "Split with others", split_title: "Split a bill", you_paid: "You paid", split_between: "Split between", you: "You", add_person: "Add a person",
+  split: "Split with others", split_short: "Split", split_title: "Split a bill", you_paid: "You paid", split_between: "Split between", you: "You", add_person: "Add a person",
   split_will: "Pocket will add", split_your_share: "Your share {a} as a {c} expense", split_owes: "Debts: {p} owe you {a} each", split_btn: "Split", split_need: "Add at least one person",
   receipt: "Receipt", add_photo: "Add photo", remove_photo: "Remove photo", photo_hint: "The photo stays on this phone with your data, and goes into backups too.",
   backup_nudge: "Time for a backup", backup_nudge_sub: "Last one was {n} days ago. One tap saves it to Files or iCloud Drive.", backup_never: "No backup saved yet. One tap saves it to Files or iCloud Drive.", backup_reminder: "Weekly backup reminder"
@@ -272,7 +272,7 @@ Object.assign(STR.hy, {
   trends: "Միտումներ", trends_sub: "Այս ամիսն անցյալի համեմատ", vs_title: "{a}՝ {b}-ի համեմատ", less_than: "Մինչև այս օրը ծախսել ես {a}-ով քիչ, քան {m}-ին", more_than: "Մինչև այս օրը ծախսել ես {a}-ով շատ, քան {m}-ին",
   same_as: "Մոտավորապես նույնքան, ինչ {m}-ին", six_months: "Վերջին 6 ամիսը", biggest_changes: "Ամենամեծ փոփոխությունները", was: "{m}՝ {a}", legend_inc: "եկամուտ", legend_spent: "ծախս",
   search: "Որոնում", search_ph: "Որոնել ֆինանսներում", all_time: "Ամբողջ ժամանակը", n_found: "Գտնվեց՝ {n}",
-  split: "Կիսել ուրիշների հետ", split_title: "Կիսել հաշիվը", you_paid: "Դու վճարեցիր", split_between: "Կիսել", you: "Դու", add_person: "Ավելացնել մարդ",
+  split: "Կիսել ուրիշների հետ", split_short: "Կիսել", split_title: "Կիսել հաշիվը", you_paid: "Դու վճարեցիր", split_between: "Կիսել", you: "Դու", add_person: "Ավելացնել մարդ",
   split_will: "Pocket-ը կավելացնի", split_your_share: "Քո մասը՝ {a}, որպես «{c}» ծախս", split_owes: "Պարտքեր՝ {p}-ը քեզ պարտք են {a}-ական", split_btn: "Կիսել", split_need: "Ավելացրու առնվազն մեկ մարդ",
   receipt: "Կտրոն", add_photo: "Ավելացնել նկար", remove_photo: "Հեռացնել նկարը", photo_hint: "Նկարը մնում է այս հեռախոսում քո տվյալների հետ և մտնում է պատճենների մեջ։",
   backup_nudge: "Ժամանակն է պատճեն պահելու", backup_nudge_sub: "Վերջինը {n} օր առաջ էր։ Մեկ հպումով պահիր Files-ում կամ iCloud Drive-ում։", backup_never: "Պատճեն դեռ չի պահվել։ Մեկ հպումով պահիր Files-ում կամ iCloud Drive-ում։", backup_reminder: "Շաբաթական հիշեցում պատճենի մասին"
@@ -290,7 +290,7 @@ Object.assign(STR.ru, {
   trends: "Динамика", trends_sub: "Этот месяц против прошлого", vs_title: "{a} против {b}", less_than: "К этому дню вы потратили на {a} меньше, чем в {m}", more_than: "К этому дню вы потратили на {a} больше, чем в {m}",
   same_as: "Примерно как в {m} к этому дню", six_months: "Последние 6 месяцев", biggest_changes: "Самые большие изменения", was: "{m}: {a}", legend_inc: "доход", legend_spent: "расход",
   search: "Поиск", search_ph: "Поиск по деньгам", all_time: "За всё время", n_found: "Найдено: {n}",
-  split: "Разделить с другими", split_title: "Разделить счёт", you_paid: "Вы заплатили", split_between: "Разделить между", you: "Вы", add_person: "Добавить человека",
+  split: "Разделить с другими", split_short: "Разделить", split_title: "Разделить счёт", you_paid: "Вы заплатили", split_between: "Разделить между", you: "Вы", add_person: "Добавить человека",
   split_will: "Pocket добавит", split_your_share: "Вашу часть {a} как расход «{c}»", split_owes: "Долги: {p} должны вам по {a}", split_btn: "Разделить", split_need: "Добавьте хотя бы одного человека",
   receipt: "Чек", add_photo: "Добавить фото", remove_photo: "Удалить фото", photo_hint: "Фото хранится на этом телефоне вместе с данными и попадает в резервные копии.",
   backup_nudge: "Пора сделать копию", backup_nudge_sub: "Последняя была {n} дн. назад. Одно нажатие — и она в Файлах или iCloud Drive.", backup_never: "Копии ещё нет. Одно нажатие — и она в Файлах или iCloud Drive.", backup_reminder: "Еженедельное напоминание о копии"
@@ -308,7 +308,7 @@ Object.assign(STR.es, {
   trends: "Tendencias", trends_sub: "Este mes frente al anterior", vs_title: "{a} frente a {b}", less_than: "Hasta hoy gastaste {a} menos que en {m}", more_than: "Hasta hoy gastaste {a} más que en {m}",
   same_as: "Más o menos igual que en {m} hasta hoy", six_months: "Últimos 6 meses", biggest_changes: "Mayores cambios", was: "{m}: {a}", legend_inc: "ingresos", legend_spent: "gastos",
   search: "Buscar", search_ph: "Buscar en dinero", all_time: "Todo el tiempo", n_found: "{n} encontrados",
-  split: "Dividir con otros", split_title: "Dividir la cuenta", you_paid: "Pagaste", split_between: "Dividir entre", you: "Tú", add_person: "Añadir persona",
+  split: "Dividir con otros", split_short: "Dividir", split_title: "Dividir la cuenta", you_paid: "Pagaste", split_between: "Dividir entre", you: "Tú", add_person: "Añadir persona",
   split_will: "Pocket añadirá", split_your_share: "Tu parte {a} como gasto de {c}", split_owes: "Deudas: {p} te deben {a} cada uno", split_btn: "Dividir", split_need: "Añade al menos una persona",
   receipt: "Recibo", add_photo: "Añadir foto", remove_photo: "Quitar foto", photo_hint: "La foto se queda en este teléfono con tus datos y entra en las copias.",
   backup_nudge: "Hora de una copia", backup_nudge_sub: "La última fue hace {n} días. Un toque la guarda en Archivos o iCloud Drive.", backup_never: "Aún no hay copia. Un toque la guarda en Archivos o iCloud Drive.", backup_reminder: "Recordatorio semanal de copia"

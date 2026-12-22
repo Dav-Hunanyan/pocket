@@ -211,3 +211,7 @@ mark{background:#FDE68A;color:#0F0F12;border-radius:3px}
 .rcpt.add svg{width:26px;height:26px}
 .photoview{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:60;display:grid;place-items:center;padding:20px}
 .photoview img{max-width:100%;max-height:100%;border-radius:8px}
+
+.splitbtn{flex:none;border:0;width:76px;border-radius:16px;background:var(--acc-soft,var(--soft));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;padding:6px 4px;line-height:1.1;text-align:center}
+.splitbtn svg{width:20px;height:20px;flex:none}
+html.classic .splitbtn{background:var(--soft)}
