@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.12.0";
+const APP_VERSION = "2.13.0";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -595,10 +595,11 @@ function scrMoney() {
     <div class="tiles two">
       <div class="card" style="padding:16px"><div class="s">${esc(t("income"))}</div><div class="t num pos" style="font-size:20px">${fmt(sum(inc), true)}</div></div>
       <button class="card tile" style="padding:16px;gap:0" data-a="go" data-v="debts"><div class="s">${esc(t("owed_to_you"))}</div><div class="t num" style="font-size:20px">${fmt(owed)}</div></button></div>
+    ${savingsCard()}
+    <div class="sec" style="margin-top:4px"><h2>${esc(t("money_tools"))}</h2></div>
     <div class="list">${[["recur", "repeat", t("repeating"), t("repeating_sub")], ["budgets", "target", t("budgets"), t("budgets_sub")], ["trends", "trend", t("trends"), t("trends_sub")]].map(([v, ic, n, sub]) => `<button class="row" data-a="go" data-v="${v}"><span class="ico" style="background:var(--acc-soft);color:var(--acc-ink)">${svg(ic)}</span><div class="grow"><div class="t">${esc(n)}</div><div class="s">${esc(sub)}</div></div>${svg("chev", 2)}</button>`).join("")}</div>
     <button class="list row" data-a="go" data-v="stmt" style="border-radius:24px"><span class="ico" style="background:var(--acc-soft);color:var(--acc-ink)">${svg("receipt")}</span><div class="grow"><div class="t">${esc(t("statement"))}</div><div class="s">${esc(t("stmt_sub"))}</div></div>${svg("chev", 2)}</button>
     <button class="list row" data-a="go" data-v="hist" style="border-radius:24px"><span class="ico" style="background:var(--acc-soft);color:var(--acc-ink)">${svg("clock")}</span><div class="grow"><div class="t">${esc(t("history"))}</div><div class="s">${esc(t("hist_sub"))}</div></div>${svg("chev", 2)}</button>
-    <button class="list row" data-a="go" data-v="savings" style="border-radius:24px"><span class="ico" style="background:var(--acc-soft);color:var(--acc-ink)">${svg("trend")}</span><div class="grow"><div class="t">${esc(t("savings_inv"))}</div><div class="s">${esc(D.savings.length === 1 ? t("one_item") : t("n_items", { n: D.savings.length }))}</div></div>${svg("chev", 2)}</button>
     <div class="sec"><h2>${esc(t("history"))}</h2><span class="s">${esc(t("every_day_kept"))}</span></div>
     ${hist || `<div class="card empty">${esc(t("no_tx", { m: monthName(k) }))}</div>`}</div>`;
 }
@@ -661,12 +662,21 @@ function scrDebt(id) {
 const yDay = s => shortDay(s) + (s.slice(0, 4) !== String(new Date().getFullYear()) ? " " + s.slice(0, 4) : "");
 const daysBetween = (a, b) => Math.round((parseD(b) - parseD(a)) / 864e5);
 // Simple interest by days, before tax: amount × rate × days / 365.
+// Money added later (x.adds: [{date, amd}]) earns only from the day it was added.
+const depAdds = x => (x.adds || []).reduce((s, a) => s + (a.amd || 0), 0);
+const depBase = x => Math.max(0, (x.amd || 0) - depAdds(x));
 function depInterest(x) {
   if (!x.start || !x.ends || !x.rate || x.ends <= x.start) return null;
-  const total = daysBetween(x.start, x.ends), now = today();
-  const done = now <= x.start ? 0 : Math.min(total, daysBetween(x.start, now));
-  const y = x.amd * x.rate / 100 / 365;
-  return { sofar: y * done, total: y * total, ended: now >= x.ends };
+  const now = today(), end = now < x.ends ? now : x.ends;
+  const parts = [{ amd: depBase(x), from: x.start }].concat((x.adds || []).map(a => ({ amd: a.amd, from: a.date < x.start ? x.start : a.date })));
+  const k = x.rate / 100 / 365;
+  let sofar = 0, total = 0;
+  for (const p of parts) {
+    if (p.from >= x.ends) continue;
+    total += p.amd * k * daysBetween(p.from, x.ends);
+    if (end > p.from) sofar += p.amd * k * daysBetween(p.from, end);
+  }
+  return { sofar, total, ended: now >= x.ends };
 }
 const SGROUPS = [["dep", "deposits", "bank"], ["stock", "stocks", "trend"], ["crypto", "crypto", "coin"], ["goal", "goals", "target"]];
 function scrSavings() {
@@ -679,6 +689,7 @@ function scrSavings() {
     if (x.g === "dep" && x.rate) {
       const di = depInterest(x);
       if (di) { sub = t("earned", { a: fmt(di.sofar, true) }); subCls = "pos"; extra = (di.ended ? t("ended") + " · " : "") + t("at_end", { a: fmt(di.total, true) }); }
+      if (x.adds && x.adds.length) extra = t(x.adds.length === 1 ? "dep_topup1" : "dep_topups", { n: x.adds.length, a: fmt(depAdds(x)) }) + (extra ? " · " + extra : "");
       else { sub = t("per_month", { a: fmt(x.amd * x.rate / 100 / 12, true) }); subCls = "pos"; }
     }
     if (x.g === "goal" && x.target) { const p = Math.min(100, Math.round(x.amd / x.target * 100)); sub = x.amd >= x.target ? t("reached") : t("to_go", { a: fmt(x.target - x.amd) }); bar = `<div class="track" style="height:6px;margin-top:6px"><div class="fill" style="width:${p}%;background:${isClassic() ? "var(--ink)" : SAV_COLOR.goal}"></div></div>`; }
@@ -1064,11 +1075,19 @@ function sheetSaving() {
       <label class="field"><span class="s">${esc(t("value_now"))} (${SV.cur})</span><input id="svOrig" class="amt" data-s="orig" inputmode="decimal" value="${esc(SV.orig)}"></label>
       ${SV.cur !== "AMD" ? `<label class="field" style="border:1.5px solid var(--ink);background:var(--card)"><span class="s">≈ ֏</span><input id="svAmd" class="amt" data-s="amd" inputmode="decimal" value="${esc(SV.amd)}"><span class="s" style="margin-top:4px">${esc(t("rate_hint", { c: SV.cur, r: rate(SV.cur) }))}</span></label>` : ""}`;
   } else if (SV.g === "dep") {
-    fields = `<label class="field"><span class="s">${esc(t("amount"))} (֏)</span><input class="amt" data-s="amd" inputmode="decimal" value="${esc(SV.amd)}"></label>
+    const adds = SV.adds || [];
+    const addSum = adds.reduce((s2, a) => s2 + a.amd, 0);
+    fields = `<label class="field"><span class="s">${esc(adds.length ? t("dep_started_with") : t("amount"))} (֏)</span><input class="amt" data-s="amd" inputmode="decimal" value="${esc(SV.amd)}"></label>
       <label class="field"><span class="s">${esc(t("interest"))}</span><input data-s="rate" inputmode="decimal" value="${esc(SV.rate)}"></label>
       <div class="tiles two"><label class="field"><span class="s">${esc(t("started"))}</span><input type="date" data-s="start" value="${esc(SV.start)}"></label>
       <label class="field"><span class="s">${esc(t("ends"))}</span><input type="date" data-s="ends" value="${esc(SV.ends)}"></label></div>
-      <div class="hint">${esc(t("dep_hint"))}</div>`;
+      <div class="label" style="margin:4px 0 0">${esc(t("dep_added_later"))}</div>
+      ${adds.length ? `<div class="list" style="background:var(--bg)">${adds.map((a, i) => `<div class="row"><div class="grow"><div class="t num">+${esc(fmt(a.amd))}</div><div class="s">${esc(yDay(a.date))}</div></div><button class="minus" data-a="depDel" data-v="${i}" aria-label="${esc(t("delete"))}">−</button></div>`).join("")}
+        <div class="row"><div class="grow s">${esc(t("dep_total_now"))}</div><span class="t num">${esc(fmt(amt(SV.amd) + addSum))}</span></div></div>` : ""}
+      <div style="display:flex;gap:8px;align-items:stretch"><label class="field" style="flex:1.3;min-width:0"><span class="s">${esc(t("dep_add_amt"))}</span><input class="amt" data-s="addAmt" inputmode="decimal" value="${esc(SV.addAmt || "")}" placeholder="0"></label>
+      <label class="field" style="flex:1;min-width:0"><span class="s">${esc(t("date"))}</span><input type="date" data-s="addDate" value="${esc(SV.addDate || today())}" max="${today()}"></label></div>
+      <button class="secondary" data-a="depAdd" style="margin:0">+ ${esc(t("dep_add_btn"))}</button>
+      <div class="hint">${esc(t("dep_hint2"))}</div>`;
   } else {
     fields = `<label class="field"><span class="s">${esc(t("saved_so_far"))}</span><input class="amt" data-s="amd" inputmode="decimal" value="${esc(SV.amd)}"></label>
       <label class="field"><span class="s">${esc(t("target"))}</span><input class="amt" data-s="target" inputmode="decimal" value="${esc(SV.target)}"></label>`;
@@ -1265,9 +1284,17 @@ const A = {
   },
   // savings
   savEdit: () => { UI.savEdit = !UI.savEdit; render(); },
-  newSaving: () => { SV = { id: null, g: "dep", name: "", detail: "", cur: D.settings.curs[0] || "USD", orig: "", amd: "", amdTouched: false, rate: "", start: today(), ends: "", target: "", coin: null, qtyS: "", buyS: "", bdate: "" }; openSheet(sheetSaving); },
-  editSaving: (el) => { const x = D.savings.find(y => y.id === el.dataset.id); SV = Object.assign({ detail: "", rate: "", start: "", ends: "", target: "", cur: "AMD", orig: "" }, x, { amdTouched: true }); SV.amd = inAmt(x.amd); SV.orig = x.orig != null ? inAmt(x.orig) : ""; SV.target = x.target ? inAmt(x.target) : ""; SV.rate = x.rate || ""; crEditInit(x); openSheet(sheetSaving); },
+  newSaving: () => { SV = { id: null, g: "dep", name: "", detail: "", cur: D.settings.curs[0] || "USD", orig: "", amd: "", amdTouched: false, rate: "", start: today(), ends: "", target: "", coin: null, qtyS: "", buyS: "", bdate: "", adds: [], addAmt: "", addDate: today() }; openSheet(sheetSaving); },
+  editSaving: (el) => { const x = D.savings.find(y => y.id === el.dataset.id); SV = Object.assign({ detail: "", rate: "", start: "", ends: "", target: "", cur: "AMD", orig: "" }, x, { amdTouched: true }); SV.amd = inAmt(x.amd); SV.orig = x.orig != null ? inAmt(x.orig) : ""; SV.target = x.target ? inAmt(x.target) : ""; SV.rate = x.rate || ""; SV.adds = (x.adds || []).map(a => Object.assign({}, a)); if (x.g === "dep") SV.amd = inAmt(depBase(x)); SV.addAmt = ""; SV.addDate = today(); crEditInit(x); openSheet(sheetSaving); },
   svGroup: (el) => { SV.g = el.dataset.v; crGroupChanged(); if ((SV.g === "stock" || SV.g === "crypto") && SV.cur === "AMD" && !SV.id) SV.cur = D.settings.curs[0] || "USD"; drawSheet(); },
+  depAdd: () => {
+    const a = Math.round(amt(SV.addAmt)), d = SV.addDate || today();
+    if (a <= 0) { toast(t("enter_amount")); return; }
+    if (SV.start && d < SV.start) { toast(t("dep_add_before")); return; }
+    if (SV.ends && d >= SV.ends) { toast(t("dep_add_after")); return; }
+    SV.adds = (SV.adds || []).concat([{ date: d, amd: a, at: Date.now() }]).sort((x2, y2) => x2.date.localeCompare(y2.date)); SV.addAmt = ""; SV.addDate = today(); drawSheet();
+  },
+  depDel: (el) => { SV.adds.splice(+el.dataset.v, 1); drawSheet(); },
   svCur: (el) => { SV.cur = el.dataset.v; SV.amdTouched = false; svAutoAmd(); drawSheet(); },
   svSave: () => {
     if ((SV.g === "crypto" || SV.g === "stock") && SV.coin) return crSave();
@@ -1275,8 +1302,11 @@ const A = {
     const amd = fx && SV.cur !== "AMD" ? amt(SV.amd) : fx ? amt(SV.orig) : amt(SV.amd);
     if (!SV.name.trim() || amd < 0 || (fx && amt(SV.orig) <= 0)) { toast(t("enter_amount")); return; }
     const x = SV.id ? D.savings.find(y => y.id === SV.id) : { id: uid(), at: Date.now() };
-    Object.assign(x, { g: SV.g, name: SV.name.trim(), detail: SV.g === "goal" ? "" : SV.detail.trim(), amd: Math.round(amd), cur: fx ? SV.cur : "AMD", orig: fx ? amt(SV.orig) : null, rate: SV.g === "dep" ? num(SV.rate) : null, start: SV.g === "dep" ? SV.start || "" : "", ends: SV.g === "dep" ? SV.ends : "", target: SV.g === "goal" ? amt(SV.target) : null, upd: Date.now() });
+    const depExtra = SV.g === "dep" ? (SV.adds || []).reduce((s2, a) => s2 + a.amd, 0) : 0;
+    if (SV.g === "dep" && amt(SV.addAmt) > 0 && !confirm(t("dep_unadded"))) return;
+    Object.assign(x, { g: SV.g, name: SV.name.trim(), detail: SV.g === "goal" ? "" : SV.detail.trim(), amd: Math.round(amd + depExtra), cur: fx ? SV.cur : "AMD", orig: fx ? amt(SV.orig) : null, rate: SV.g === "dep" ? num(SV.rate) : null, start: SV.g === "dep" ? SV.start || "" : "", ends: SV.g === "dep" ? SV.ends : "", target: SV.g === "goal" ? amt(SV.target) : null, upd: Date.now() });
     if (x.coin) { for (const k of ["coin", "qty", "buy", "moves", "bdate"]) delete x[k]; }
+    if (SV.g === "dep" && SV.adds && SV.adds.length) x.adds = SV.adds.slice().sort((a, b) => a.date.localeCompare(b.date)); else delete x.adds;
     if (!SV.id) D.savings.push(x); act(SV.id ? "edit_sav" : "add_sav", x.name + " · " + (fx && x.cur !== "AMD" ? fmtCur(x.orig, x.cur) + " ≈ " : "") + fmt(x.amd)); save(); closeSheet(); render();
   },
   delSaving: (el) => { if (!confirm(t("delete_saving"))) return; const sx = D.savings.find(y => y.id === el.dataset.id); if (sx) act("del_sav", sx.name + " · " + fmt(sx.amd)); D.savings = D.savings.filter(y => y.id !== el.dataset.id); if (!D.savings.length) UI.savEdit = false; { const tp = UI.stack[UI.stack.length - 1]; if (tp && tp[0] === "coin" && tp[1] === el.dataset.id) UI.stack.pop(); } save(); closeSheet(); render(); },

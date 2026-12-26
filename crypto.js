@@ -445,3 +445,22 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && D && !KEYLOCKED()) updateCrypto(false); });
 function KEYLOCKED() { return !!$(".lock"); }
+
+/* Money screen: Savings & investments as its own section */
+function savingsCard() {
+  const dep = D.savings.filter(x => x.g === "dep"), goals = D.savings.filter(x => x.g === "goal");
+  const inv = D.savings.filter(x => x.g === "stock" || x.g === "crypto");
+  const depSum = dep.reduce((s, x) => s + (x.amd || 0), 0), earned = dep.reduce((s, x) => { const d = depInterest(x); return s + (d ? d.sofar : 0); }, 0);
+  const live = crTotals(inv), day = live && crDayOf(inv);
+  const manual = inv.filter(x => !x.coin).reduce((s, x) => s + (x.amd || 0), 0);
+  const line = (ic, col, name, main, sub) => `<div class="row" style="padding-left:0;padding-right:0">${colIco(svg(ic), col)}<div class="grow" style="min-width:0"><div class="t">${esc(name)}</div>${sub ? `<div class="s clip">${sub}</div>` : ""}</div><div class="end"><div class="t num">${esc(main)}</div></div></div>`;
+  let rows = "";
+  if (dep.length) rows += line("bank", SAV_COLOR.dep, t("deposits"), fmt(depSum), earned ? `<span class="pos">${esc(t("earned", { a: fmt(earned, true) }))}</span>` : "");
+  if (inv.length) rows += line("trend", SAV_COLOR.stock, t("cr_inv_short"), live ? fmtUsd(live.usd) + (manual ? " + " + fmt(manual) : "") : fmt(manual),
+    live ? [day ? `<span class="${day.usd >= 0 ? "pos" : "neg"}">${esc(t("cr_today_short"))} ${esc(fmtPct(day.pct))}</span>` : "", live.cost > 0 ? `<span class="${live.pl >= 0 ? "pos" : "neg"}">${esc(t("cr_total_short"))} ${esc(fmtPct(live.pct))}</span>` : ""].filter(Boolean).join(" · ") : "");
+  if (goals.length) rows += line("target", SAV_COLOR.goal, t("goals"), fmt(goals.reduce((s, x) => s + (x.amd || 0), 0)), esc(goals.length === 1 ? goals[0].name : t("n_items", { n: goals.length })));
+  return `<div class="sec" style="margin-top:4px"><h2>${esc(t("savings_inv"))}</h2><button class="act" data-a="go" data-v="savings">${esc(D.savings.length ? t("see_all") : t("add"))}</button></div>
+    <button class="card" data-a="go" data-v="savings" style="width:100%;text-align:left;border:0;cursor:pointer;padding:4px 16px">
+      ${rows || `<div class="s" style="padding:14px 0">${esc(t("no_savings"))}</div>`}
+    </button>`;
+}
