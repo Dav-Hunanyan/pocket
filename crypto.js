@@ -29,6 +29,22 @@ const FH = "https://finnhub.io/api/v1";
 const FH_KEY = "pocket.fhkey";
 const fhKey = () => { try { return localStorage.getItem(FH_KEY) || ""; } catch (e) { return ""; } };
 const CG = "https://api.coingecko.com/api/v3";
+/* Without a key, a stock's price comes from its tokenized twin on crypto markets (AAPL -> AAPLX "xStock"),
+   which follows the real share price closely. The ticker -> token id lookup is cached on the phone. */
+const XM_KEY = "pocket.xmap";
+let XMAP = (() => { try { return JSON.parse(localStorage.getItem(XM_KEY) || "{}") || {}; } catch (e) { return {}; } })();
+async function xResolve(sym) {
+  if (XMAP[sym] !== undefined && (XMAP[sym] || Date.now() - (XMAP["_t" + sym] || 0) < 864e5)) return XMAP[sym] || null;
+  if (!navigator.onLine) return null;
+  try {
+    const r = await fetch(`${CG}/search?query=${encodeURIComponent(sym + "x")}`); if (!r.ok) return null;
+    const j = await r.json(), want = sym.toLowerCase() + "x";
+    const hit = (j.coins || []).find(c => String(c.symbol || "").toLowerCase() === want && /xstock/i.test(c.name || "")) || (j.coins || []).find(c => String(c.symbol || "").toLowerCase() === want);
+    XMAP[sym] = hit ? hit.id : ""; XMAP["_t" + sym] = Date.now();
+    try { localStorage.setItem(XM_KEY, JSON.stringify(XMAP)); } catch (e) { }
+    return hit ? hit.id : null;
+  } catch (e) { return null; }
+}
 const CP_KEY = "pocket.cprices";
 let CP = (() => { try { return JSON.parse(localStorage.getItem(CP_KEY) || "{}") || {}; } catch (e) { return {}; } })();
 let CR_BUSY = false;
@@ -62,22 +78,82 @@ function crLive(x) {
   const usd = (x.qty || 0) * p.usd, pl = usd - cost;
   return { price: p.usd, ch: p.ch, at: p.at, usd, cost, pl, pct: cost > 0 ? pl / cost * 100 : 0, amd: usd * rate("USD") };
 }
+/* change since the day before: from each price's 24-hour change */
+function crDay(x) {
+  const l = crLive(x); if (!l || l.usd == null || l.ch == null || !isFinite(l.ch)) return null;
+  const before = l.usd / (1 + l.ch / 100);
+  return { usd: l.usd - before, pct: l.ch, before };
+}
+function crDayOf(items) {
+  let now = 0, before = 0, n = 0;
+  for (const x of items) { const d = crDay(x); if (d) { now += d.before + d.usd; before += d.before; n++; } }
+  return n ? { usd: now - before, pct: before > 0 ? (now - before) / before * 100 : 0 } : null;
+}
+function crDayTag(d, big) {
+  if (!d) return "";
+  const up = d.usd >= 0;
+  return `<span class="tag ${up ? "crup" : "crdn"}"${big ? "" : ' style="font-weight:600"'}>${up ? "▲" : "▼"} ${esc(t("cr_today_short"))} ${esc(fmtUsd(d.usd, true))} · ${esc(fmtPct(d.pct))}</span>`;
+}
+function crTotals(items) {
+  const lv = items.filter(x => x.coin).map(crLive).filter(l => l && l.usd != null);
+  if (!lv.length) return null;
+  const usd = lv.reduce((s, l) => s + l.usd, 0), cost = lv.reduce((s, l) => s + l.cost, 0);
+  return { usd, cost, pl: usd - cost, pct: cost > 0 ? (usd - cost) / cost * 100 : 0 };
+}
+/* Savings: one card for stocks and crypto together, when you have both */
+function crOverall() {
+  const st = D.savings.filter(x => x.g === "stock" && x.coin), cr = D.savings.filter(x => x.g === "crypto" && x.coin);
+  if (!st.length || !cr.length) return "";
+  const all = st.concat(cr), tt = crTotals(all); if (!tt) return "";
+  const d = crDayOf(all), up = tt.pl >= 0;
+  return `<div class="card crsum" style="margin-bottom:4px">
+    <div class="s" style="font-weight:600">${esc(t("cr_all_inv"))}</div>
+    <div class="num" style="font-size:30px;font-weight:700;letter-spacing:-.5px">${esc(fmtUsd(tt.usd))}</div>
+    <div class="s num">≈ ${esc(fmt(tt.usd * rate("USD")))}${tt.cost > 0 ? " · " + esc(t("cr_you_paid", { a: fmtUsd(tt.cost) })) : ""}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${d ? crDayTag(d, true) : ""}${tt.cost > 0 ? `<span class="tag ${up ? "crup" : "crdn"}">${up ? "▲" : "▼"} ${esc(t("cr_total_short"))} ${esc(fmtUsd(tt.pl, true))} · ${esc(fmtPct(tt.pct))}</span>` : ""}</div>
+  </div>`;
+}
+/* Today screen: how stocks and crypto moved since yesterday */
+function crTodayCard() {
+  const all = D.savings.filter(x => x.coin), tt = all.length && crTotals(all); if (!tt) return "";
+  const d = crDayOf(all); if (!d) return "";
+  const up = d.usd >= 0;
+  const best = all.map(x => ({ x, d: crDay(x) })).filter(o => o.d).sort((a, b) => Math.abs(b.d.pct) - Math.abs(a.d.pct)).slice(0, 3);
+  return `<button class="card" data-a="go" data-v="savings" style="width:100%;text-align:left;border:0;cursor:pointer;display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="s" style="font-weight:600">${esc(t("cr_inv_today"))}</span><span style="display:inline-flex;width:18px;height:18px;flex:none;color:var(--faint)">${svg("chev", 2)}</span></div>
+    <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="num ${up ? "pos" : "neg"}" style="font-size:26px;font-weight:700">${esc(fmtUsd(d.usd, true))}</span><span class="num ${up ? "pos" : "neg"}" style="font-weight:600">${up ? "▲" : "▼"} ${esc(fmtPct(d.pct))}</span><span class="s num">${esc(t("cr_worth_short", { a: fmtUsd(tt.usd) }))}</span></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">${best.map(o => `<span class="tag ${o.d.pct >= 0 ? "crup" : "crdn"}" style="font-weight:600">${esc(o.x.coin.sym)} ${esc(fmtPct(o.d.pct))}</span>`).join("")}</div>
+  </button>`;
+}
 function crLastAt() { let a = 0; for (const x of D.savings) if (x.coin && CP[x.coin.id] && CP[x.coin.id].at > a) a = CP[x.coin.id].at; return a; }
 
 async function updateCrypto(force) {
   if (!D || CR_BUSY) return;
-  const ids = [...new Set(D.savings.filter(x => x.coin && (!isStk(x.coin) || fhKey())).map(x => x.coin.id))];
+  if (!fhKey() && navigator.onLine) {
+    // stocks saved before their token was found: look it up once
+    let found = false;
+    for (const x of D.savings) if (x.coin && isStk(x.coin) && !x.coin.cg) { const cg = await xResolve(x.coin.sym); if (cg) { x.coin.cg = cg; found = true; } }
+    if (found && !stale()) save();
+  }
+  const ids = [...new Set(D.savings.filter(x => x.coin && (!isStk(x.coin) || fhKey() || x.coin.cg)).map(x => x.coin.id))];
+  const cgOf = {}; for (const x of D.savings) if (x.coin && isStk(x.coin) && x.coin.cg) cgOf[x.coin.id] = x.coin.cg;
   if (!ids.length || !navigator.onLine) return;
   const oldest = Math.min(...ids.map(id => (CP[id] && CP[id].at) || 0));
   if (!force && Date.now() - oldest < 15 * 60e3) return;
   CR_BUSY = true; if (force) redrawCrypto();
   try {
     const coins = ids.filter(id => !id.startsWith("stk:")), stks = ids.filter(id => id.startsWith("stk:"));
+    const viaToken = fhKey() ? [] : stks.filter(id => cgOf[id]);
     let ok = 0;
-    if (coins.length) {
+    const cgIds = coins.concat(viaToken.map(id => cgOf[id]));
+    if (cgIds.length) {
       try {
-        const r = await fetch(`${CG}/simple/price?ids=${encodeURIComponent(coins.join(","))}&vs_currencies=usd&include_24hr_change=true`, { cache: "no-store" });
-        if (r.ok) { const j = await r.json(), now = Date.now(); for (const id of coins) if (j[id] && j[id].usd > 0) { CP[id] = { usd: j[id].usd, ch: j[id].usd_24h_change, at: now }; ok++; } }
+        const r = await fetch(`${CG}/simple/price?ids=${encodeURIComponent([...new Set(cgIds)].join(","))}&vs_currencies=usd&include_24hr_change=true`, { cache: "no-store" });
+        if (r.ok) {
+          const j = await r.json(), now = Date.now();
+          for (const id of coins) if (j[id] && j[id].usd > 0) { CP[id] = { usd: j[id].usd, ch: j[id].usd_24h_change, at: now }; ok++; }
+          for (const id of viaToken) { const k = cgOf[id]; if (j[k] && j[k].usd > 0) { CP[id] = { usd: j[k].usd, ch: j[k].usd_24h_change, at: now, src: "x" }; ok++; } }
+        }
       } catch (e) { }
     }
     if (stks.length && fhKey()) {
@@ -112,7 +188,7 @@ function crSummary(items) {
     <div class="s" style="font-weight:600">${esc(t("cr_worth_now"))}</div>
     <div class="num" style="font-size:30px;font-weight:700;letter-spacing:-.5px">${esc(fmtUsd(usd))}</div>
     <div class="s num">≈ ${esc(fmt(usd * rate("USD")))}${cost > 0 ? " · " + esc(t("cr_you_paid", { a: fmtUsd(cost) })) : ""}</div>
-    ${cost > 0 ? `<div style="margin-top:8px"><span class="tag ${up ? "crup" : "crdn"}">${up ? "▲" : "▼"} ${esc(fmtUsd(pl, true))} · ${esc(fmtPct(pct))} ${esc(up ? t("cr_profit") : t("cr_loss"))}</span></div>` : ""}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${crDayTag(crDayOf(items), true)}${cost > 0 ? `<span class="tag ${up ? "crup" : "crdn"}">${up ? "▲" : "▼"} ${esc(t("cr_total_short"))} ${esc(fmtUsd(pl, true))} · ${esc(fmtPct(pct))}</span>` : ""}</div>
   </div>`;
 }
 function crBadge(c, size) {
@@ -122,8 +198,10 @@ function crBadge(c, size) {
 function crRow(x) {
   const l = crLive(x), c = x.coin;
   const detail = `${fmtQ(x.qty)} ${c.sym}` + (x.buy ? " · " + t("cr_at", { p: fmtUsd(x.buy) }) : "");
+  const dd = crDay(x);
+  const today = dd ? `<div class="s num ${dd.pct >= 0 ? "pos" : "neg"}">${esc(t("cr_today", { p: fmtPct(dd.pct) }))}</div>` : "";
   const right = l.usd != null
-    ? `<div class="t num">${esc(fmtUsd(l.usd))}</div>${x.buy ? `<div class="s num ${l.pl >= 0 ? "pos" : "neg"}" style="font-weight:600">${esc(fmtUsd(l.pl, true))} · ${esc(fmtPct(l.pct))}</div>` : `<div class="s num">${esc(fmt(l.amd))}</div>`}`
+    ? `<div class="t num">${esc(fmtUsd(l.usd))}</div>${today}${x.buy ? `<div class="s num ${l.pl >= 0 ? "pos" : "neg"}" style="font-weight:600">${esc(fmtUsd(l.pl, true))} · ${esc(fmtPct(l.pct))}</div>` : `<div class="s num">${esc(fmt(l.amd))}</div>`}`
     : `<div class="t num">${esc(fmtUsd(l.cost))}</div><div class="s">${esc(t("cr_no_price_yet"))}</div>`;
   return `<div class="row">${UI.savEdit ? `<button class="minus" data-a="delSaving" data-id="${x.id}" aria-label="${esc(t("delete"))}">−</button>` : ""}
     <button class="grow" data-a="go" data-v="coin" data-id="${x.id}" style="display:flex;align-items:center;gap:12px;background:none;border:0;padding:0;text-align:left;cursor:pointer;min-width:0">
@@ -149,11 +227,12 @@ function scrCoin(id) {
     <div class="list">
       <div class="row"><div class="grow s">${esc(t("cr_you_have"))}</div><span class="t num">${esc(fmtQ(x.qty))} ${esc(c.sym)}</span></div>
       <div class="row"><div class="grow s">${esc(t("cr_avg_buy"))}</div><div class="end"><div class="t num">${esc(x.buy ? fmtUsd(x.buy) : "—")}</div>${x.buy ? `<div class="s num">${esc(t("cr_cost", { a: fmtUsd(l.cost) }))}${x.bdate ? " · " + esc(yDay(x.bdate)) : ""}</div>` : ""}</div></div>
-      <div class="row"><div class="grow s">${esc(t("cr_price_now"))}</div><div class="end"><div class="t num">${esc(l.price ? fmtUsd(l.price) : "—")}</div>${l.ch != null && isFinite(l.ch) ? `<div class="s num ${l.ch >= 0 ? "pos" : "neg"}" style="font-weight:600">${esc(t("cr_today", { p: fmtPct(l.ch) }))}</div>` : ""}</div></div>
+      <div class="row"><div class="grow s">${esc(t("cr_price_now"))}</div><div class="end"><div class="t num">${esc(l.price ? fmtUsd(l.price) : "—")}</div>${l.ch != null && isFinite(l.ch) ? `<div class="s num ${l.ch >= 0 ? "pos" : "neg"}" style="font-weight:600">${esc(t("cr_today_val", { a: fmtUsd(crDay(x).usd, true), p: fmtPct(l.ch) }))}</div>` : ""}</div></div>
       <button class="row" data-a="crRefresh" style="width:100%;background:none;border:0;text-align:left;cursor:pointer"><div class="grow s">${esc(t("cr_updated"))}</div><span class="t acclink" style="display:flex;gap:6px;align-items:center"><span class="${CR_BUSY ? "spin" : ""}" style="display:inline-flex;width:16px;height:16px">${svg("refresh", 2.2)}</span>${esc(CR_BUSY ? t("cr_updating") : ago == null ? t("cr_tap_update") : ago < 1 ? t("cr_just_now") : t("cr_min_ago", { n: ago }))}</span></button>
     </div>
     <div style="display:flex;gap:10px"><button class="ghost grow" style="margin:0" data-a="crMove" data-v="buy" data-id="${x.id}">+ ${esc(t("cr_bought_more"))}</button><button class="ghost grow" style="margin:0" data-a="crMove" data-v="sell" data-id="${x.id}" ${x.qty > 0 ? "" : "disabled"}>− ${esc(t("cr_sold_some"))}</button></div>
     <div class="hint">${esc(t("cr_avg_hint"))}</div>
+    ${isStk(c) && CP[c.id] && CP[c.id].src === "x" ? `<div class="hint" style="margin-top:-4px">${esc(t("st_token_note", { s: c.sym }))}</div>` : ""}
     ${moves.length ? `<div class="label">${esc(t("history"))}</div><div class="list">${moves.map(m => `<div class="row"><div class="grow"><div class="t">${esc(t(m.k === "sell" ? "cr_sold_n" : m.k === "fix" ? "cr_fixed_n" : "cr_bought_n", { q: fmtQ(m.qty), s: c.sym }))}</div><div class="s">${esc((m.date ? yDay(m.date) + " · " : "") + (m.price ? t("cr_at", { p: fmtUsd(m.price) }) : ""))}</div></div><span class="t num">${m.price && m.k !== "fix" ? esc(fmtUsd(m.qty * m.price)) : ""}</span></div>`).join("")}</div>` : ""}
   </div>`;
 }
@@ -162,25 +241,25 @@ function scrCoin(id) {
 const CS = { q: "", res: null, tm: null, busy: false };
 function crPicker() {
   const stock = SV.g === "stock";
-  if (stock && !fhKey()) return fhSetup();
+  if (stock && !fhKey() && CS.keyOpen) return fhSetup();
   const shown = (stock ? STOCKS.slice(0, 8) : COINS.slice(0, 6));
   if (SV.coin && !shown.some(c => c.id === SV.coin.id)) shown.unshift(SV.coin);
   const chip = (c, on) => `<button class="chip ${on ? "on" : ""}" data-a="crPick" data-v="${esc(c.id)}" style="gap:6px"><span style="width:10px;height:10px;border-radius:5px;background:${coinCol(c)};flex:none"></span>${esc(c.sym)}</button>`;
   return `<div class="crsearch">${svg("search", 2)}<input id="crQ" data-cr="q" placeholder="${esc(t(stock ? "st_search" : "cr_search"))}" value="${esc(CS.q)}" autocapitalize="off"></div>
     <div id="crRes">${crResults()}</div>
     <div class="chips">${shown.map(c => chip(c, SV.coin && SV.coin.id === c.id)).join("")}<button class="chip ${SV.coin ? "" : "on"}" data-a="crPick" data-v="">${esc(t("cr_manual"))}</button></div>
-    ${stock ? `<button class="linkbtn" data-a="fhChange" style="align-self:flex-start;padding:2px 4px;font-size:13px;color:var(--grey)">${esc(t("st_key_set", { k: "…" + fhKey().slice(-4) }))}</button>` : ""}`;
+    ${stock ? (fhKey() ? `<button class="linkbtn" data-a="fhChange" style="align-self:flex-start;padding:2px 4px;font-size:13px;color:var(--grey)">${esc(t("st_key_set", { k: "…" + fhKey().slice(-4) }))}</button>` : `<button class="linkbtn" data-a="fhOpen" style="align-self:flex-start;padding:2px 4px;font-size:13px;color:var(--grey);text-align:left">${esc(t("st_key_optional"))}</button>`) : ""}`;
 }
 function fhSetup() {
   return `<div class="card crsum" style="gap:10px">
-    <div class="t">${esc(t("st_need_key"))}</div>
+    <div class="t">${esc(t("st_key_title"))}</div>
     <div class="s" style="line-height:1.55">${esc(t("st_key_steps"))}</div>
     <a class="linkbtn acclink" href="https://finnhub.io/register" target="_blank" rel="noopener" style="align-self:flex-start;padding:2px 0">finnhub.io/register ↗</a>
     <label class="field" style="background:var(--card)"><span class="s">${esc(t("st_key_field"))}</span><input id="fhKeyIn" data-cr="key" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="c1a2b3…"></label>
     <button class="secondary" data-a="fhSave" style="margin:0">${esc(t("st_key_save"))}</button>
     <div class="hint" style="margin:0">${esc(t("st_key_private"))}</div>
   </div>
-  <div class="chips"><button class="chip on" data-a="crPick" data-v="">${esc(t("cr_manual"))}</button></div>`;
+  <button class="linkbtn" data-a="fhClose" style="align-self:flex-start;padding:2px 4px;font-size:14px">${esc(t("st_key_later"))}</button>`;
 }
 function crResults() {
   const q = CS.q.trim().toLowerCase(); if (!q) return "";
@@ -195,8 +274,12 @@ async function crSearch() {
   const q = CS.q.trim(); if (q.length < 2 || !navigator.onLine) { CS.res = null; return; }
   CS.busy = true;
   try {
-    if (SV && SV.g === "stock") {
-      if (!fhKey()) throw 0;
+    if (SV && SV.g === "stock" && !fhKey()) {
+      const r = await fetch(`${CG}/search?query=${encodeURIComponent(q)}`); if (!r.ok) throw 0;
+      const j = await r.json();
+      if (CS.q.trim() !== q) return;
+      CS.res = (j.coins || []).filter(c => /xstock/i.test(c.name || "") && /x$/i.test(c.symbol || "")).slice(0, 8).map(c => { const sym = String(c.symbol).toUpperCase().replace(/X$/, ""); return { id: "stk:" + sym, sym, name: String(c.name).replace(/\s*xStock\s*/i, "").trim() || sym, col: "#2563EB", cg: c.id }; });
+    } else if (SV && SV.g === "stock") {
       const r = await fetch(`${FH}/search?q=${encodeURIComponent(q)}&token=${encodeURIComponent(fhKey())}`); if (!r.ok) throw 0;
       const j = await r.json();
       if (CS.q.trim() !== q) return;
@@ -221,8 +304,14 @@ async function fhQuote(sym) {
 async function crFetchOne(id) {
   if (!navigator.onLine) return;
   if (id.startsWith("stk:")) {
-    if (!fhKey()) return;
-    const q = await fhQuote(id.slice(4)); if (q) { CP[id] = q; try { localStorage.setItem(CP_KEY, JSON.stringify(CP)); } catch (e) { } }
+    let q = null;
+    if (fhKey()) q = await fhQuote(id.slice(4));
+    else {
+      const cg = await xResolve(id.slice(4));
+      if (SV && SV.coin && SV.coin.id === id) { SV.coin.cg = cg || null; SV.coin.xNone = !cg; }
+      if (cg) { try { const r = await fetch(`${CG}/simple/price?ids=${encodeURIComponent(cg)}&vs_currencies=usd&include_24hr_change=true`); if (r.ok) { const j = await r.json(); if (j[cg] && j[cg].usd > 0) q = { usd: j[cg].usd, ch: j[cg].usd_24h_change, at: Date.now(), src: "x" }; } } catch (e) { } }
+    }
+    if (q) { CP[id] = q; try { localStorage.setItem(CP_KEY, JSON.stringify(CP)); } catch (e) { } }
     const el = $("#crPrev"); if (el && SV && SV.coin && SV.coin.id === id) el.innerHTML = crPreview();
     return;
   }
@@ -241,12 +330,13 @@ function crCoinFields() {
 }
 function crPreview() {
   const c = SV.coin, p = CP[c.id], q = parseQ(SV.qtyS), b = parseQ(SV.buyS);
-  if (!p) return `<div class="s">${esc(!navigator.onLine ? t("cr_offline_price") : isStk(c) && !fhKey() ? t("st_need_key") : t("cr_getting_price"))}</div>`;
+  if (!p) return `<div class="s">${esc(!navigator.onLine ? t("cr_offline_price") : isStk(c) && c.xNone ? t("st_no_free", { s: c.sym }) : t("cr_getting_price"))}</div>`;
   const usd = q * p.usd, pl = usd - q * b, up = pl >= 0;
   return `<div class="s" style="font-weight:600">${esc(t("cr_right_now"))}</div>
     <div class="t num">1 ${esc(c.sym)} = ${esc(fmtUsd(p.usd))}</div>
     ${q ? `<div class="t num">${esc(t("cr_yours", { q: fmtQ(q), s: c.sym }))} ${esc(fmtUsd(usd))} ≈ ${esc(fmt(usd * rate("USD")))}</div>` : ""}
-    ${q && b ? `<div class="s num ${up ? "pos" : "neg"}" style="font-weight:600">${up ? "▲" : "▼"} ${esc(fmtUsd(pl, true))} · ${esc(fmtPct(b ? pl / (q * b) * 100 : 0))} ${esc(t("cr_since"))}</div>` : ""}`;
+    ${q && b ? `<div class="s num ${up ? "pos" : "neg"}" style="font-weight:600">${up ? "▲" : "▼"} ${esc(fmtUsd(pl, true))} · ${esc(fmtPct(b ? pl / (q * b) * 100 : 0))} ${esc(t("cr_since"))}</div>` : ""}
+    ${p.src === "x" ? `<div class="s" style="margin-top:4px">${esc(t("st_token_note", { s: c.sym }))}</div>` : ""}`;
 }
 function crEditInit(x) {
   SV.coin = x.coin || null; SV.qtyS = inQ(x.qty); SV.buyS = x.buy ? fmtQ(x.buy) : ""; SV.bdate = x.bdate || "";
@@ -257,7 +347,7 @@ function crGroupChanged() {
   if ((SV.g === "crypto" || SV.g === "stock") && !SV.id && !SV.coin && SV.coinOff !== true) crNewInit();
 }
 function crNewInit() {
-  if (SV.g === "stock") { CS.q = ""; CS.res = null; SV.qtyS = ""; SV.buyS = ""; SV.bdate = today(); if (!fhKey()) return; SV.coin = STOCKS[0]; if (!SV.name.trim()) SV.name = SV.coin.name; if (!CP[SV.coin.id]) crFetchOne(SV.coin.id); return; }
+  if (SV.g === "stock") { CS.q = ""; CS.res = null; SV.qtyS = ""; SV.buyS = ""; SV.bdate = today(); SV.coin = Object.assign({}, STOCKS[0]); if (!SV.name.trim()) SV.name = SV.coin.name; if (!CP[SV.coin.id]) crFetchOne(SV.coin.id); return; }
   SV.coin = COINS[0]; if (!SV.name.trim()) SV.name = SV.coin.name; SV.qtyS = ""; SV.buyS = ""; SV.bdate = today(); CS.q = ""; CS.res = null; if (!CP[SV.coin.id]) crFetchOne(SV.coin.id); }
 
 function crSave() {
@@ -267,7 +357,7 @@ function crSave() {
   const was = SV.id ? { qty: x.qty, buy: x.buy, coin: x.coin && x.coin.id } : null;
   const p = CP[c.id] && CP[c.id].usd;
   const usd = q * (p || b || 0);
-  Object.assign(x, { g: SV.g === "stock" ? "stock" : "crypto", name: SV.name.trim() || c.name, detail: SV.detail.trim(), coin: { id: c.id, sym: c.sym, name: c.name, col: c.col || null }, qty: q, buy: b || 0, cur: "USD", orig: Math.round(usd * 100) / 100, amd: Math.round(usd * rate("USD")), rate: null, start: "", ends: "", target: null, upd: Date.now() });
+  Object.assign(x, { g: SV.g === "stock" ? "stock" : "crypto", name: SV.name.trim() || c.name, detail: SV.detail.trim(), coin: { id: c.id, sym: c.sym, name: c.name, col: c.col || null, cg: c.cg || null }, qty: q, buy: b || 0, cur: "USD", orig: Math.round(usd * 100) / 100, amd: Math.round(usd * rate("USD")), rate: null, start: "", ends: "", target: null, upd: Date.now() });
   if (!SV.id) { x.bdate = SV.bdate || today(); x.moves = [{ at: Date.now(), date: x.bdate, k: "buy", qty: q, price: b || 0 }]; D.savings.push(x); }
   else if (!x.moves || !x.moves.length || was.coin !== c.id) { x.moves = [{ at: Date.now(), date: x.bdate || today(), k: "buy", qty: q, price: b || 0 }]; if (!x.bdate) x.bdate = today(); }
   else if (was.qty !== q || was.buy !== b) { /* a correction: keep history, note it */ x.moves.push({ at: Date.now(), date: today(), k: "fix", qty: q, price: b || 0 }); }
@@ -299,8 +389,10 @@ Object.assign(A, {
     const q = navigator.onLine ? await fhQuote("AAPL") : { usd: 0 };
     if (!q) { try { localStorage.removeItem(FH_KEY); } catch (e) { } toast(t("st_key_bad")); return; }
     if (q.usd) { CP["stk:AAPL"] = q; try { localStorage.setItem(CP_KEY, JSON.stringify(CP)); } catch (e) { } }
-    toast(t("st_key_ok")); if (SV && SV.g === "stock" && !SV.coin) { SV.coinOff = false; crNewInit(); } drawSheet(); updateCrypto(true);
+    CS.keyOpen = false; toast(t("st_key_ok")); if (SV && SV.g === "stock" && !SV.coin) { SV.coinOff = false; crNewInit(); } else if (SV && SV.coin) crFetchOne(SV.coin.id); drawSheet(); updateCrypto(true);
   },
+  fhOpen: () => { CS.keyOpen = true; drawSheet(); },
+  fhClose: () => { CS.keyOpen = false; drawSheet(); },
   fhChange: () => { if (!confirm(t("st_key_change"))) return; try { localStorage.removeItem(FH_KEY); } catch (e) { } SV.coin = null; SV.coinOff = false; drawSheet(); },
   crRefresh: () => updateCrypto(true),
   crPick: (el) => {
@@ -309,10 +401,10 @@ Object.assign(A, {
     const c = COINS.find(k => k.id === id) || STOCKS.find(k => k.id === id) || (CS.res || []).find(k => k.id === id) || (SV.coin && SV.coin.id === id ? SV.coin : null);
     if (!c) return;
     const prevName = SV.coin ? SV.coin.name : "";
-    SV.coin = { id: c.id, sym: c.sym, name: c.name, col: c.col || null };
+    SV.coin = { id: c.id, sym: c.sym, name: c.name, col: c.col || null, cg: c.cg || (isStk(c) && XMAP[c.sym]) || null };
     if (!SV.name.trim() || SV.name === prevName) SV.name = c.name;
     if (SV.qtyS == null) SV.qtyS = ""; if (SV.buyS == null) SV.buyS = ""; if (!SV.bdate) SV.bdate = today();
-    CS.q = ""; CS.res = null; drawSheet(); if (!CP[c.id] || Date.now() - CP[c.id].at > 15 * 60e3) crFetchOne(c.id);
+    CS.q = ""; CS.res = null; drawSheet(); if (!CP[c.id] || Date.now() - CP[c.id].at > 15 * 60e3 || (isStk(c) && !fhKey() && CP[c.id].src !== "x")) crFetchOne(c.id);
   },
   crMove: (el) => {
     const x = D.savings.find(y => y.id === el.dataset.id); if (!x) return;

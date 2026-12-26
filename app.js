@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.11.0";
+const APP_VERSION = "2.12.0";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -486,6 +486,7 @@ function scrToday() {
       <button class="round" data-a="go" data-v="settings" aria-label="${esc(t("settings"))}">${svg("gear", 2)}</button></div>
     ${backupNudge()}${budgetCard()}
     ${gauge(curMonth())}
+    ${crTodayCard()}
     ${comingCard()}
     <div class="sec"><h2>${esc(t("reminders"))}</h2><button class="act" style="padding:0" data-a="tab" data-v="rem">${esc(t("see_all"))}</button></div>
     ${rems.length ? `<div class="list">${rems.slice(0, 5).map(remRow).join("")}</div>` : `<div class="card empty" style="padding:18px">${esc(t("nothing_due"))}</div>`}
@@ -689,7 +690,7 @@ function scrSavings() {
   };
   return `<div class="body sub">${topBack(t("money"), D.savings.length ? `<button class="act" data-a="savEdit">${esc(UI.savEdit ? t("done") : t("edit"))}</button>` : "")}
     <h1 class="h1">${esc(t("savings"))}</h1>
-    ${groups.map(g => `<div class="sec"><h2 style="font-size:18px">${esc(t(g.name))}</h2>${g.g === "crypto" || g.g === "stock" ? crHeader(g.items) : `<span class="s num" style="font-weight:600">${fmt(g.items.reduce((s, x) => s + x.amd, 0))}</span>`}</div>${g.g === "crypto" || g.g === "stock" ? crSummary(g.items) : ""}<div class="list">${g.items.map(x => row(x, g.icon)).join("")}</div>`).join("")}
+    ${crOverall()}${groups.map(g => `<div class="sec"><h2 style="font-size:18px">${esc(t(g.name))}</h2>${g.g === "crypto" || g.g === "stock" ? crHeader(g.items) : `<span class="s num" style="font-weight:600">${fmt(g.items.reduce((s, x) => s + x.amd, 0))}</span>`}</div>${g.g === "crypto" || g.g === "stock" ? crSummary(g.items) : ""}<div class="list">${g.items.map(x => row(x, g.icon)).join("")}</div>`).join("")}
     ${groups.length ? "" : `<div class="card empty">${esc(t("no_savings"))}</div>`}
     <button class="ghost" data-a="newSaving">${esc(t("add_saving"))}</button>
     <div class="hint" style="text-align:center">${esc(t("saving_note"))}</div></div>`;
