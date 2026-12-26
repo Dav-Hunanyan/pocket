@@ -215,3 +215,14 @@ mark{background:#FDE68A;color:#0F0F12;border-radius:3px}
 .splitbtn{flex:none;border:0;width:76px;border-radius:16px;background:var(--acc-soft,var(--soft));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;padding:6px 4px;line-height:1.1;text-align:center}
 .splitbtn svg{width:20px;height:20px;flex:none}
 html.classic .splitbtn{background:var(--soft)}
+
+.crsum{background:color-mix(in srgb,#CA8A04 10%,var(--card));display:flex;flex-direction:column;gap:4px}
+html.classic .crsum{background:var(--soft)}
+.crb{display:grid;place-items:center;font-weight:700;flex:none;letter-spacing:-.2px}
+.tag.crup{background:var(--green-soft);color:var(--green-ink);font-weight:700}
+.tag.crdn{background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red);font-weight:700}
+.crsearch{display:flex;align-items:center;gap:10px;background:var(--bg);border-radius:16px;padding:0 14px;color:var(--grey)}
+.crsearch svg{width:18px;height:18px;flex:none}
+.crsearch input{flex:1;border:0;background:none;font:inherit;font-size:17px;padding:14px 0;color:var(--ink);outline:none;min-width:0}
+.spin svg{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.ghost[disabled]{opacity:.4}

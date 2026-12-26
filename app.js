@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.9.1";
+const APP_VERSION = "2.10.0";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -271,7 +271,7 @@ async function boot() {
   }
   start();
 }
-function start() { processRecurring(); render(); updateRates(); }
+function start() { processRecurring(); render(); updateRates(); updateCrypto(false); }
 
 /* ---------------- lock screen ---------------- */
 let pinTyped = "", hiddenAt = 0;
@@ -314,7 +314,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) { hiddenAt = Date.now(); flush(); return; }
   if (stale()) return reloadFresh();
   if (KEY && Date.now() - hiddenAt > 60000) chain.then(() => lockScreen());
-  else if (D && Date.now() - hiddenAt > 60000) { processRecurring(); render(); }
+  else if (D && Date.now() - hiddenAt > 60000) { processRecurring(); render(); updateCrypto(false); }
 });
 
 /* ---------------- toast & sheets ---------------- */
@@ -671,6 +671,7 @@ const SGROUPS = [["dep", "deposits", "bank"], ["stock", "stocks", "trend"], ["cr
 function scrSavings() {
   const groups = SGROUPS.map(([g, name, icon]) => ({ g, name, icon, items: D.savings.filter(x => x.g === g) })).filter(x => x.items.length);
   const row = (x, icon) => {
+    if (x.coin) return crRow(x);
     let main = fmt(x.amd), sub = "", subCls = "", bar = "";
     if ((x.g === "stock" || x.g === "crypto") && x.cur && x.cur !== "AMD") { main = fmtCur(x.orig, x.cur); sub = fmt(x.amd); }
     let extra = "";
@@ -688,7 +689,7 @@ function scrSavings() {
   };
   return `<div class="body sub">${topBack(t("money"), D.savings.length ? `<button class="act" data-a="savEdit">${esc(UI.savEdit ? t("done") : t("edit"))}</button>` : "")}
     <h1 class="h1">${esc(t("savings"))}</h1>
-    ${groups.map(g => `<div class="sec"><h2 style="font-size:18px">${esc(t(g.name))}</h2>${g.g === "stock" || g.g === "crypto" ? "" : `<span class="s num" style="font-weight:600">${fmt(g.items.reduce((s, x) => s + x.amd, 0))}</span>`}</div><div class="list">${g.items.map(x => row(x, g.icon)).join("")}</div>`).join("")}
+    ${groups.map(g => `<div class="sec"><h2 style="font-size:18px">${esc(t(g.name))}</h2>${g.g === "crypto" ? crHeader(g.items) : g.g === "stock" ? "" : `<span class="s num" style="font-weight:600">${fmt(g.items.reduce((s, x) => s + x.amd, 0))}</span>`}</div>${g.g === "crypto" ? crSummary(g.items) : ""}<div class="list">${g.items.map(x => row(x, g.icon)).join("")}</div>`).join("")}
     ${groups.length ? "" : `<div class="card empty">${esc(t("no_savings"))}</div>`}
     <button class="ghost" data-a="newSaving">${esc(t("add_saving"))}</button>
     <div class="hint" style="text-align:center">${esc(t("saving_note"))}</div></div>`;
@@ -738,7 +739,7 @@ function scrSnaps() {
   }).catch(e => { const el = $("#snaps"); if (el) el.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; }), 0);
   return `<div class="body sub">${topBack(t("settings"))}<h1 class="h1">${esc(t("earlier_versions"))}</h1><div class="hint">${esc(t("versions_hint"))}</div><div id="snaps"><div class="card empty">…</div></div></div>`;
 }
-const ACT_GROUP = k => /_(exp|inc)$/.test(k) || /budget/.test(k) || /_cat$/.test(k) || /^rec_|^split|photo/.test(k) ? "money" : /note|place/.test(k) ? "notes" : /rem/.test(k) ? "rem" : /debt/.test(k) ? "debts" : /sav/.test(k) ? "sav" : /habit/.test(k) ? "habits" : "other";
+const ACT_GROUP = k => /_(exp|inc)$/.test(k) || /budget/.test(k) || /_cat$/.test(k) || /^rec_|^split|photo/.test(k) ? "money" : /note|place/.test(k) ? "notes" : /rem/.test(k) ? "rem" : /debt/.test(k) ? "debts" : /sav|^cr_/.test(k) ? "sav" : /habit/.test(k) ? "habits" : "other";
 const ACT_ICON = { money: "wallet", notes: "notes", rem: "clock", debts: "dollar", sav: "trend", habits: "check", other: "gear" };
 function scrActivity() {
   const f = UI.actFilter || "all";
@@ -852,7 +853,7 @@ function sectionNow() {
   if (!top) return UI.tab;
   const v = top[0];
   if (["debts", "debt", "place", "note"].includes(v)) return "notes";
-  if (["savings", "hist", "month", "day", "stmt", "recur", "budgets", "trends", "search"].includes(v)) return "money";
+  if (["savings", "coin", "hist", "month", "day", "stmt", "recur", "budgets", "trends", "search"].includes(v)) return "money";
   if (v === "cats") return UI.catSeg === "places" ? "notes" : "money";
   return "today";
 }
@@ -885,7 +886,7 @@ function render() {
   let html;
   if (top) {
     const [v, id] = top;
-    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "recur" ? scrRecur() : v === "budgets" ? scrBudgets() : v === "trends" ? scrTrends() : v === "search" ? scrSearch() : v === "stmt" ? scrStmt() : v === "hist" ? scrHist() : v === "month" ? scrMonth(id) : v === "day" ? scrDay(id) : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "savings" ? scrSavings() : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
+    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "recur" ? scrRecur() : v === "budgets" ? scrBudgets() : v === "trends" ? scrTrends() : v === "search" ? scrSearch() : v === "stmt" ? scrStmt() : v === "hist" ? scrHist() : v === "month" ? scrMonth(id) : v === "day" ? scrDay(id) : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "savings" ? scrSavings() : v === "coin" ? scrCoin(id) : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
   } else {
     html = { today: scrToday, notes: scrNotes, rem: scrRem, money: scrMoney, habits: scrHabits }[UI.tab]() +
       `<button class="fab" data-a="fab" aria-label="${esc(t("add"))}">${svg("plus", 2.4)}</button>` + tabbar();
@@ -1055,8 +1056,10 @@ function sheetSaving() {
   const fx = SV.g === "stock" || SV.g === "crypto";
   const curs = ["AMD"].concat(D.settings.curs.length ? D.settings.curs : ["USD"]);
   let fields = "";
-  if (fx) {
-    fields = `<div class="chips">${curs.map(c => `<button class="chip ${SV.cur === c ? "on" : ""}" data-a="svCur" data-v="${c}">${CURS[c]} ${c}</button>`).join("")}</div>
+  if (SV.g === "crypto" && SV.coin) {
+    fields = crPicker() + crCoinFields();
+  } else if (fx) {
+    fields = `${SV.g === "crypto" ? crPicker() : ""}<div class="chips">${curs.map(c => `<button class="chip ${SV.cur === c ? "on" : ""}" data-a="svCur" data-v="${c}">${CURS[c]} ${c}</button>`).join("")}</div>
       <label class="field"><span class="s">${esc(t("value_now"))} (${SV.cur})</span><input id="svOrig" class="amt" data-s="orig" inputmode="decimal" value="${esc(SV.orig)}"></label>
       ${SV.cur !== "AMD" ? `<label class="field" style="border:1.5px solid var(--ink);background:var(--card)"><span class="s">≈ ֏</span><input id="svAmd" class="amt" data-s="amd" inputmode="decimal" value="${esc(SV.amd)}"><span class="s" style="margin-top:4px">${esc(t("rate_hint", { c: SV.cur, r: rate(SV.cur) }))}</span></label>` : ""}`;
   } else if (SV.g === "dep") {
@@ -1069,7 +1072,7 @@ function sheetSaving() {
     fields = `<label class="field"><span class="s">${esc(t("saved_so_far"))}</span><input class="amt" data-s="amd" inputmode="decimal" value="${esc(SV.amd)}"></label>
       <label class="field"><span class="s">${esc(t("target"))}</span><input class="amt" data-s="target" inputmode="decimal" value="${esc(SV.target)}"></label>`;
   }
-  return `<div class="shead"><button class="act" data-a="close">${esc(t("cancel"))}</button><b>${esc(SV.id ? t("edit_saving") : t("new_saving"))}</b><span style="width:60px"></span></div>
+  return `<div class="shead"><button class="act" data-a="close">${esc(t("cancel"))}</button><b>${esc(SV.id ? t("edit_saving") : t("new_saving"))}</b><button class="act" style="font-weight:700" data-a="svSave">${esc(t("save"))}</button></div>
     <div class="seg">${SGROUPS.map(([g, n]) => `<button class="${SV.g === g ? "on" : ""}" data-a="svGroup" data-v="${g}">${esc(t(n))}</button>`).join("")}</div>
     <label class="field"><span class="s">${esc(t("name"))}</span><input data-s="name" value="${esc(SV.name)}" maxlength="40"></label>
     ${SV.g !== "goal" ? `<label class="field"><span class="s">${esc(t("detail"))}</span><input data-s="detail" value="${esc(SV.detail)}" placeholder="${esc(t("detail_ph"))}" maxlength="50"></label>` : ""}
@@ -1261,19 +1264,21 @@ const A = {
   },
   // savings
   savEdit: () => { UI.savEdit = !UI.savEdit; render(); },
-  newSaving: () => { SV = { id: null, g: "dep", name: "", detail: "", cur: D.settings.curs[0] || "USD", orig: "", amd: "", amdTouched: false, rate: "", start: today(), ends: "", target: "" }; openSheet(sheetSaving); },
-  editSaving: (el) => { const x = D.savings.find(y => y.id === el.dataset.id); SV = Object.assign({ detail: "", rate: "", start: "", ends: "", target: "", cur: "AMD", orig: "" }, x, { amdTouched: true }); SV.amd = inAmt(x.amd); SV.orig = x.orig != null ? inAmt(x.orig) : ""; SV.target = x.target ? inAmt(x.target) : ""; SV.rate = x.rate || ""; openSheet(sheetSaving); },
-  svGroup: (el) => { SV.g = el.dataset.v; if ((SV.g === "stock" || SV.g === "crypto") && SV.cur === "AMD" && !SV.id) SV.cur = D.settings.curs[0] || "USD"; drawSheet(); },
+  newSaving: () => { SV = { id: null, g: "dep", name: "", detail: "", cur: D.settings.curs[0] || "USD", orig: "", amd: "", amdTouched: false, rate: "", start: today(), ends: "", target: "", coin: null, qtyS: "", buyS: "", bdate: "" }; openSheet(sheetSaving); },
+  editSaving: (el) => { const x = D.savings.find(y => y.id === el.dataset.id); SV = Object.assign({ detail: "", rate: "", start: "", ends: "", target: "", cur: "AMD", orig: "" }, x, { amdTouched: true }); SV.amd = inAmt(x.amd); SV.orig = x.orig != null ? inAmt(x.orig) : ""; SV.target = x.target ? inAmt(x.target) : ""; SV.rate = x.rate || ""; crEditInit(x); openSheet(sheetSaving); },
+  svGroup: (el) => { SV.g = el.dataset.v; if (SV.g === "crypto" && !SV.id && !SV.coin && SV.coinOff !== true) crNewInit(); if ((SV.g === "stock" || SV.g === "crypto") && SV.cur === "AMD" && !SV.id) SV.cur = D.settings.curs[0] || "USD"; drawSheet(); },
   svCur: (el) => { SV.cur = el.dataset.v; SV.amdTouched = false; svAutoAmd(); drawSheet(); },
   svSave: () => {
+    if (SV.g === "crypto" && SV.coin) return crSave();
     const fx = SV.g === "stock" || SV.g === "crypto";
     const amd = fx && SV.cur !== "AMD" ? amt(SV.amd) : fx ? amt(SV.orig) : amt(SV.amd);
     if (!SV.name.trim() || amd < 0 || (fx && amt(SV.orig) <= 0)) { toast(t("enter_amount")); return; }
     const x = SV.id ? D.savings.find(y => y.id === SV.id) : { id: uid(), at: Date.now() };
     Object.assign(x, { g: SV.g, name: SV.name.trim(), detail: SV.g === "goal" ? "" : SV.detail.trim(), amd: Math.round(amd), cur: fx ? SV.cur : "AMD", orig: fx ? amt(SV.orig) : null, rate: SV.g === "dep" ? num(SV.rate) : null, start: SV.g === "dep" ? SV.start || "" : "", ends: SV.g === "dep" ? SV.ends : "", target: SV.g === "goal" ? amt(SV.target) : null, upd: Date.now() });
+    if (x.coin) { for (const k of ["coin", "qty", "buy", "moves", "bdate"]) delete x[k]; }
     if (!SV.id) D.savings.push(x); act(SV.id ? "edit_sav" : "add_sav", x.name + " · " + (fx && x.cur !== "AMD" ? fmtCur(x.orig, x.cur) + " ≈ " : "") + fmt(x.amd)); save(); closeSheet(); render();
   },
-  delSaving: (el) => { if (!confirm(t("delete_saving"))) return; const sx = D.savings.find(y => y.id === el.dataset.id); if (sx) act("del_sav", sx.name + " · " + fmt(sx.amd)); D.savings = D.savings.filter(y => y.id !== el.dataset.id); if (!D.savings.length) UI.savEdit = false; save(); closeSheet(); render(); },
+  delSaving: (el) => { if (!confirm(t("delete_saving"))) return; const sx = D.savings.find(y => y.id === el.dataset.id); if (sx) act("del_sav", sx.name + " · " + fmt(sx.amd)); D.savings = D.savings.filter(y => y.id !== el.dataset.id); if (!D.savings.length) UI.savEdit = false; { const tp = UI.stack[UI.stack.length - 1]; if (tp && tp[0] === "coin" && tp[1] === el.dataset.id) UI.stack.pop(); } save(); closeSheet(); render(); },
   // settings
   style: (el) => { D.settings.style = el.dataset.v; try { localStorage.setItem("pocket.style", el.dataset.v); } catch (e) { } save(); render(); },
   theme: (el) => { D.settings.theme = el.dataset.v; try { localStorage.setItem("pocket.theme", el.dataset.v); } catch (e) { } save(); render(); },
