@@ -350,3 +350,13 @@ Object.assign(STR.en, {"money_tools": "Plan and look back", "cr_inv_short": "Sto
 Object.assign(STR.hy, {"money_tools": "Պլանավորում և պատմություն", "cr_inv_short": "Բաժնետոմսեր և կրիպտո"});
 Object.assign(STR.ru, {"money_tools": "Планы и история", "cr_inv_short": "Акции и крипта"});
 Object.assign(STR.es, {"money_tools": "Planear y revisar", "cr_inv_short": "Acciones y cripto"});
+
+/* 2.14: one-tap expenses */
+Object.assign(STR.en, {"qk_title": "One tap", "qk_edit_title": "One-tap buttons", "qk_new_btn": "+ New button", "qk_empty": "Save things you buy often, like coffee or the bus, with one tap.", "qk_often": "You buy these often", "qk_times": "{n} times in 3 months", "qk_hint": "Different price today? Hold a button on the Today screen and type the new amount.", "qk_undo": "Undo", "qk_price_today": "Price today", "qk_once": "Add this time only", "qk_keep": "Add and keep this price"});
+STR.en.act.qk_edit = "Changed one-tap buttons";
+Object.assign(STR.hy, {"qk_title": "Մեկ հպումով", "qk_edit_title": "Արագ կոճակներ", "qk_new_btn": "+ Նոր կոճակ", "qk_empty": "Գրանցիր հաճախակի ծախսերը, օրինակ՝ սուրճը կամ ավտոբուսը, մեկ հպումով։", "qk_often": "Հաճախ ես գնում", "qk_times": "{n} անգամ 3 ամսում", "qk_hint": "Այսօր գինն ուրի՞շ է։ «Այսօր» էջում սեղմած պահիր կոճակը և գրիր նոր գումարը։", "qk_undo": "Հետարկել", "qk_price_today": "Այսօրվա գինը", "qk_once": "Ավելացնել միայն այս անգամ", "qk_keep": "Ավելացնել և պահել այս գինը"});
+STR.hy.act.qk_edit = "Փոխվել են արագ կոճակները";
+Object.assign(STR.ru, {"qk_title": "В одно касание", "qk_edit_title": "Быстрые кнопки", "qk_new_btn": "+ Новая кнопка", "qk_empty": "Записывайте частые траты, например кофе или автобус, одним касанием.", "qk_often": "Вы часто это покупаете", "qk_times": "{n} раз за 3 месяца", "qk_hint": "Сегодня другая цена? Удерживайте кнопку на экране «Сегодня» и введите новую сумму.", "qk_undo": "Отменить", "qk_price_today": "Цена сегодня", "qk_once": "Добавить только сейчас", "qk_keep": "Добавить и запомнить цену"});
+STR.ru.act.qk_edit = "Изменены быстрые кнопки";
+Object.assign(STR.es, {"qk_title": "Un toque", "qk_edit_title": "Botones de un toque", "qk_new_btn": "+ Nuevo botón", "qk_empty": "Guarda con un toque lo que compras a menudo, como el café o el autobús.", "qk_often": "Compras esto a menudo", "qk_times": "{n} veces en 3 meses", "qk_hint": "¿Otro precio hoy? Mantén pulsado un botón en la pantalla Hoy y escribe el nuevo importe.", "qk_undo": "Deshacer", "qk_price_today": "Precio de hoy", "qk_once": "Añadir solo esta vez", "qk_keep": "Añadir y guardar este precio"});
+STR.es.act.qk_edit = "Botones de un toque cambiados";

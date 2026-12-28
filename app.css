@@ -226,3 +226,26 @@ html.classic .crsum{background:var(--soft)}
 .crsearch input{flex:1;border:0;background:none;font:inherit;font-size:17px;padding:14px 0;color:var(--ink);outline:none;min-width:0}
 .spin svg{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 .ghost[disabled]{opacity:.4}
+
+/* 2.14: one-tap expenses */
+.qk{position:relative;background:var(--card);border-radius:20px;padding:12px 4px 11px;display:flex;flex-direction:column;align-items:center;gap:4px;border:0;cursor:pointer;min-width:0;color:var(--ink);-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.qk:active{transform:scale(.96)}
+.qk.on{box-shadow:inset 0 0 0 2px var(--acc)}
+.qk .t{font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px}
+.qk .s{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.qk.add{border:1.5px dashed var(--line2);background:transparent;color:var(--grey);justify-content:center;gap:6px;min-height:106px}
+.qk.add svg{width:24px;height:24px}
+.qkn{position:absolute;top:7px;right:7px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#15803D;color:#FFF;font-size:12px;line-height:22px;text-align:center}
+html.classic .qkn{background:var(--ink);color:var(--on-ink)}
+.undobar{position:fixed;left:max(16px,calc(50vw - 244px));width:calc(min(100vw,520px) - 104px);bottom:calc(env(safe-area-inset-bottom) + 104px);height:56px;padding:0 6px 0 16px;border-radius:28px;background:#0F0F12;color:#FFF;display:flex;align-items:center;gap:9px;font-size:15px;font-weight:600;z-index:15;animation:fade .2s}
+.undobar svg{width:18px;height:18px;flex:none;color:#4ADE80}
+.undobar button{height:44px;padding:0 14px;border:0;border-radius:22px;background:transparent;color:#4ADE80;font-size:15px;font-weight:700;cursor:pointer;flex:none}
+html.dark .undobar{background:#F2F2F5;color:#0E0F12}
+html.dark .undobar svg,html.dark .undobar button{color:#15803D}
+.qerow{gap:8px;padding:6px 12px 6px 6px;cursor:default}
+.qedel{width:44px;height:44px;border:0;background:none;padding:0;display:grid;place-items:center;flex:none;cursor:pointer}
+.qedel svg{width:14px;height:14px}
+.qename{flex:1;min-width:0;display:flex;align-items:center;gap:10px;border:0;background:none;padding:0;text-align:left;cursor:pointer;color:inherit;min-height:44px}
+.qeprice{display:flex;align-items:center;gap:4px;height:44px;padding:0 12px;border-radius:12px;background:var(--card);font-size:16px;font-weight:600;flex:none}
+.qeprice input{width:64px;border:0;outline:none;background:transparent;padding:0;font:inherit;color:inherit;text-align:right}
+.qesug{height:44px;padding:0 16px;border:0;border-radius:22px;background:var(--acc-soft);color:var(--acc-ink);font-size:15px;font-weight:700;cursor:pointer;flex:none}
