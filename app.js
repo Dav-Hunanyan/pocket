@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.15.0";
+const APP_VERSION = "2.16.0";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
