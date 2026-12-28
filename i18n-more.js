@@ -360,3 +360,9 @@ Object.assign(STR.ru, {"qk_title": "В одно касание", "qk_edit_title"
 STR.ru.act.qk_edit = "Изменены быстрые кнопки";
 Object.assign(STR.es, {"qk_title": "Un toque", "qk_edit_title": "Botones de un toque", "qk_new_btn": "+ Nuevo botón", "qk_empty": "Guarda con un toque lo que compras a menudo, como el café o el autobús.", "qk_often": "Compras esto a menudo", "qk_times": "{n} veces en 3 meses", "qk_hint": "¿Otro precio hoy? Mantén pulsado un botón en la pantalla Hoy y escribe el nuevo importe.", "qk_undo": "Deshacer", "qk_price_today": "Precio de hoy", "qk_once": "Añadir solo esta vez", "qk_keep": "Añadir y guardar este precio"});
 STR.es.act.qk_edit = "Botones de un toque cambiados";
+
+/* 2.15: tip of the day */
+Object.assign(STR.en, {"tip_title": "Tip of the day", "tip_tap": "Tap to read", "tip_try": "Try it today", "tip_ok": "Got it"});
+Object.assign(STR.hy, {"tip_title": "Օրվա խորհուրդը", "tip_tap": "Հպիր՝ կարդալու համար", "tip_try": "Փորձիր այսօր", "tip_ok": "Հասկացա"});
+Object.assign(STR.ru, {"tip_title": "Совет дня", "tip_tap": "Нажмите, чтобы прочитать", "tip_try": "Попробуйте сегодня", "tip_ok": "Понятно"});
+Object.assign(STR.es, {"tip_title": "Consejo del día", "tip_tap": "Toca para leer", "tip_try": "Pruébalo hoy", "tip_ok": "Entendido"});

@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.14.0";
+const APP_VERSION = "2.15.0";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -278,7 +278,7 @@ let pinTyped = "", hiddenAt = 0;
 function lockScreen(msg) {
   applyTheme(); setAccent("today");
   if (D) log("locked");
-  D = null; KEY = null; pinTyped = ""; closeSheet();
+  D = null; KEY = null; pinTyped = ""; closeSheet(); tipHide();
   document.getElementById("app").innerHTML = `<div class="lock" id="lock">
     <div class="ico dark">${svg("lock")}</div>
     <div class="t" style="font-size:20px">Pocket</div>
@@ -484,7 +484,7 @@ function scrToday() {
   return `<div class="body" style="gap:14px">
     <div class="top"><span style="font-size:20px;font-weight:700;letter-spacing:-.3px">${esc(L().wd_long[d.getDay()] + ", " + d.getDate() + " " + L().months[d.getMonth()])}</span>
       <button class="round" data-a="go" data-v="settings" aria-label="${esc(t("settings"))}">${svg("gear", 2)}</button></div>
-    ${backupNudge()}${oneTapCard()}${budgetCard()}
+    ${tipCard()}${backupNudge()}${oneTapCard()}${budgetCard()}
     ${gauge(curMonth())}
     ${crTodayCard()}
     ${comingCard()}

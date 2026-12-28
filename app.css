@@ -249,3 +249,28 @@ html.dark .undobar svg,html.dark .undobar button{color:#15803D}
 .qeprice{display:flex;align-items:center;gap:4px;height:44px;padding:0 12px;border-radius:12px;background:var(--card);font-size:16px;font-weight:600;flex:none}
 .qeprice input{width:64px;border:0;outline:none;background:transparent;padding:0;font:inherit;color:inherit;text-align:right}
 .qesug{height:44px;padding:0 16px;border:0;border-radius:22px;background:var(--acc-soft);color:var(--acc-ink);font-size:15px;font-weight:700;cursor:pointer;flex:none}
+
+/* 2.15: tip of the day */
+.tipcard{display:flex;align-items:center;gap:12px;width:100%;min-height:72px;padding:12px 16px 12px 14px;border:0;border-radius:24px;background:#15803D;color:#FFF;text-align:left;cursor:pointer}
+.tipcard .ico{width:44px;height:44px;border-radius:22px;background:#FFF;color:#15803D}
+.tipcard .ico svg{width:24px;height:24px}
+.tipcard b{display:block;font-size:17px;line-height:22px}
+.tipcard .grow span{display:block;font-size:14px;line-height:19px}
+.tipcard>svg{width:20px;height:20px;flex:none}
+.tipview{position:fixed;inset:0;z-index:50;background:#15803D;color:#FFF;overflow-y:auto;overscroll-behavior:contain;animation:fade .2s}
+.tipin{min-height:100%;max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 16px) 24px calc(env(safe-area-inset-bottom) + 28px);display:flex;flex-direction:column}
+.tiptop{display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:17px}
+.tiptop button{width:44px;height:44px;margin-right:-8px;padding:0;border:0;background:none;color:#FFF;display:grid;place-items:center;cursor:pointer}
+.tiptop svg{width:26px;height:26px}
+.tipmid{flex:1;display:flex;flex-direction:column;justify-content:center;gap:28px;padding:20px 0}
+.tipmid p{margin:0;font-size:38px;font-weight:700;line-height:1.21;letter-spacing:-.8px;text-wrap:balance;overflow-wrap:break-word}
+.tipmid p.l{font-size:32px;letter-spacing:-.5px}
+.tipmid p.xl{font-size:27px;letter-spacing:-.3px;line-height:1.28}
+.tipmid div b{display:block;font-size:18px;line-height:24px}
+.tipmid div span{display:block;font-size:15px;line-height:21px}
+.tiptry{border-top:1px solid rgba(255,255,255,.32);padding:18px 0 22px;font-size:17px;line-height:25px}
+.tiptry b{display:block;font-size:15px;line-height:21px}
+.tipok{height:56px;border:0;border-radius:18px;background:#FFF;color:#15803D;font-size:17px;font-weight:700;cursor:pointer;flex:none}
+html.classic .tipcard,html.classic .tipview{background:#0F0F12}
+html.classic .tipcard .ico,html.classic .tipok{color:#0F0F12}
+html.classic.dark .tipcard{background:#2A2B31}
