@@ -2,14 +2,17 @@
 "use strict";
 
 /* ================= repeating payments ================= */
-const EVERY = ["week", "month", "3month", "year"];
-function stepDate(s, every) {
+const EVERY = ["week", "month", "days", "3month", "year"]; // "days": every r.days days, for example 30
+const recDays = v => Math.min(366, Math.max(0, parseInt(v, 10) || 0));
+const everyLabel = r => r.every === "days" ? t("every_n_days", { n: r.days }) : t("every_" + r.every);
+function stepDate(s, every, days) {
+  if (every === "days") return addDays(s, recDays(days) || 30);
   if (every === "week") return addDays(s, 7);
   const months = every === "year" ? 12 : every === "3month" ? 3 : 1;
   const d = parseD(s), day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + months);
   d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); return ds(d);
 }
-const perMonth = r => r.every === "week" ? r.amount * 52 / 12 : r.every === "3month" ? r.amount / 3 : r.every === "year" ? r.amount / 12 : r.amount;
+const perMonth = r => r.every === "week" ? r.amount * 52 / 12 : r.every === "days" ? r.amount * 365 / 12 / (recDays(r.days) || 30) : r.every === "3month" ? r.amount / 3 : r.every === "year" ? r.amount / 12 : r.amount;
 const recAmd = r => r.cur && r.cur !== "AMD" ? Math.round(r.orig * rate(r.cur)) : r.amount;
 function recToTx(r, date) {
   const amount = recAmd(r);
@@ -20,7 +23,7 @@ function recToTx(r, date) {
 function processRecurring() {
   if (!D || !D.recurring.length) return;
   let changed = false;
-  D.recurring.forEach(r => { let guard = 0; while (r.auto && r.next && r.next <= today() && guard++ < 60) { recToTx(r, r.next); r.next = stepDate(r.next, r.every); changed = true; } });
+  D.recurring.forEach(r => { let guard = 0; while (r.auto && r.next && r.next <= today() && guard++ < 60) { recToTx(r, r.next); r.next = stepDate(r.next, r.every, r.days); changed = true; } });
   if (changed) save();
 }
 function comingUp(days) {
@@ -37,7 +40,7 @@ function recWhen(r) {
 function recRow(r, withActions) {
   const c = catOf(r.cat), [cls, when] = recWhen(r), due = r.next <= today() && !r.auto;
   return `<div class="row" style="${due ? "align-items:flex-start" : ""}"><button data-a="editRec" data-id="${r.id}" style="display:flex;align-items:center;gap:12px;flex:1;min-width:0;background:none;border:0;padding:0;text-align:left;color:inherit;cursor:pointer">${catIco(c)}
-    <div class="grow"><div class="t clip">${esc(r.name)}</div><div class="s" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:2px">${withActions ? `<span class="tag ${cls}">${esc(when)}</span>` : ""}<span>${esc(shortDay(r.next) + " · " + t("every_" + r.every).toLowerCase())}</span></div>
+    <div class="grow"><div class="t clip">${esc(r.name)}</div><div class="s" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:2px">${withActions ? `<span class="tag ${cls}">${esc(when)}</span>` : ""}<span>${esc(shortDay(r.next) + " · " + everyLabel(r).toLowerCase())}</span></div>
     ${due && withActions ? `<div style="display:flex;gap:8px;margin-top:8px"><span class="chip on" data-a="recAdd" data-id="${r.id}" style="height:32px">${esc(t("rec_add"))}</span><span class="chip" data-a="recSkip" data-id="${r.id}" style="height:32px;background:var(--soft)">${esc(t("rec_skip"))}</span></div>` : ""}</div></button>
     <span class="t num ${r.kind === "inc" ? "pos" : ""}">${r.kind === "inc" ? "+" : ""}${r.cur && r.cur !== "AMD" ? esc(fmtCur(r.orig, r.cur)) : fmt(r.amount)}</span></div>`;
 }
@@ -51,6 +54,8 @@ function scrRecur() {
     <button class="ghost acclink" data-a="newRec" style="border-color:var(--acc)">+ ${esc(t("rec_new"))}</button></div>`;
 }
 let RC = null;
+// the payment after the next one, so you can see that the number of days is right
+const rcThen = () => { const n = recDays(RC.days); if (!n || !RC.next) return ""; const a = addDays(RC.next, n); return t("rec_then", { a: shortDay(a), b: shortDay(addDays(a, n)) }); };
 function sheetRec() {
   const curs = ["AMD"].concat(D.settings.curs), cats = sortedCats(RC.kind);
   if (!cats.some(c => c.id === RC.cat)) RC.cat = cats[0].id;
@@ -63,7 +68,9 @@ function sheetRec() {
     <div class="chips">${cats.map(c => `<button class="chip ${RC.cat === c.id ? "on" : ""}" data-a="rcCat" data-v="${c.id}">${esc(catName(c))}</button>`).join("")}</div>
     <div class="label" style="margin:0">${esc(t("how_often"))}</div>
     <div class="chips">${EVERY.map(e => `<button class="chip ${RC.every === e ? "on" : ""}" data-a="rcEvery" data-v="${e}">${esc(t("every_" + e))}</button>`).join("")}</div>
+    ${RC.every === "days" ? `<label class="field"><span class="s">${esc(t("rec_n_days"))}</span><input id="rcDays" data-rc="days" inputmode="numeric" maxlength="3" value="${esc(RC.days || "")}" placeholder="30"></label>` : ""}
     <label class="field"><span class="s">${esc(t("next_pay"))}</span><input type="date" data-rc="next" value="${esc(RC.next)}"></label>
+    ${RC.every === "days" ? `<div class="hint" id="rcThen">${esc(rcThen())}</div>` : ""}
     <div class="row" style="background:var(--soft);border-radius:16px"><div class="grow"><div class="t">${esc(t("rec_auto"))}</div><div class="s">${esc(t("rec_auto_hint"))}</div></div><button class="toggle ${RC.auto ? "on" : ""}" data-a="rcAuto" aria-label="${esc(t("rec_auto"))}"></button></div>
     ${RC.id ? `<button class="secondary" data-a="rcCal">${esc(t("rec_cal"))}</button>` : ""}
     <button class="primary" data-a="rcSave">${esc(t("save"))}</button>
@@ -210,25 +217,27 @@ function comingCard() {
 
 /* ================= actions ================= */
 Object.assign(A, {
-  newRec: () => { RC = { id: null, kind: "exp", name: "", amount: "", cur: "AMD", cat: null, every: "month", next: today(), auto: true }; openSheet(sheetRec, "money"); },
+  newRec: () => { RC = { id: null, kind: "exp", name: "", amount: "", cur: "AMD", cat: null, every: "month", days: 30, next: today(), auto: true }; openSheet(sheetRec, "money"); },
   editRec: (el) => { const r = D.recurring.find(x => x.id === el.dataset.id); if (!r) return; RC = { ...r, amount: inAmt(r.cur && r.cur !== "AMD" ? r.orig : r.amount) }; openSheet(sheetRec, "money"); },
   rcKind: (el) => { RC.kind = el.dataset.v; RC.cat = null; drawSheet(); },
   rcCur: (el) => { RC.cur = el.dataset.v; drawSheet(); },
   rcCat: (el) => { RC.cat = el.dataset.v; drawSheet(); },
-  rcEvery: (el) => { RC.every = el.dataset.v; drawSheet(); },
+  rcEvery: (el) => { RC.every = el.dataset.v; if (RC.every === "days" && !RC.days) RC.days = 30; const y = $(".sheet").scrollTop; drawSheet(); $(".sheet").scrollTop = y; },
   rcAuto: () => { RC.auto = !RC.auto; drawSheet(); },
   rcSave: () => {
     const a = amt(RC.amount); if (!RC.name.trim()) { toast(t("name")); return; } if (a <= 0) { toast(t("enter_amount")); return; }
+    if (RC.every === "days" && !recDays(RC.days)) { toast(t("rec_n_days")); const f = $("#rcDays"); if (f) f.focus(); return; }
     const fx = RC.cur !== "AMD";
     const r = RC.id ? D.recurring.find(x => x.id === RC.id) : { id: uid() };
     Object.assign(r, { kind: RC.kind, name: RC.name.trim(), cur: RC.cur, orig: fx ? a : null, amount: fx ? Math.round(a * rate(RC.cur)) : a, cat: RC.cat, every: RC.every, next: RC.next || today(), auto: RC.auto });
+    if (RC.every === "days") r.days = recDays(RC.days); else delete r.days;
     if (!RC.id) D.recurring.push(r);
     act(RC.id ? "rec_edit" : "rec_add", r.name + " · " + fmt(r.amount)); processRecurring(); save(); closeSheet(); render(); toast(t("saved"));
   },
   rcDel: () => { if (!confirm(t("delete_rec"))) return; act("rec_del", RC.name); D.recurring = D.recurring.filter(x => x.id !== RC.id); save(); closeSheet(); render(); },
-  rcCal: () => { const r = D.recurring.find(x => x.id === RC.id); if (!r) return; ics({ id: r.id, text: r.name + " · " + (r.cur && r.cur !== "AMD" ? fmtCur(r.orig, r.cur) : fmt(r.amount)), date: addDays(r.next, -2), time: "10:00", rep: r.every === "3month" ? "none" : r.every === "year" ? "none" : r.every }); },
-  recAdd: (el) => { const r = D.recurring.find(x => x.id === el.dataset.id); recToTx(r, r.next); r.next = stepDate(r.next, r.every); save(); render(); toast(t("rec_added")); },
-  recSkip: (el) => { const r = D.recurring.find(x => x.id === el.dataset.id); r.next = stepDate(r.next, r.every); save(); render(); },
+  rcCal: () => { const r = D.recurring.find(x => x.id === RC.id); if (!r) return; ics({ id: r.id, text: r.name + " · " + (r.cur && r.cur !== "AMD" ? fmtCur(r.orig, r.cur) : fmt(r.amount)), date: addDays(r.next, -2), time: "10:00", rep: r.every === "3month" ? "none" : r.every === "year" ? "none" : r.every, n: r.days }); },
+  recAdd: (el) => { const r = D.recurring.find(x => x.id === el.dataset.id); recToTx(r, r.next); r.next = stepDate(r.next, r.every, r.days); save(); render(); toast(t("rec_added")); },
+  recSkip: (el) => { const r = D.recurring.find(x => x.id === el.dataset.id); r.next = stepDate(r.next, r.every, r.days); save(); render(); },
   newBudget: () => { const free = sortedCats("exp").filter(c => !catBudgets()[c.id]); BG = { id: null, cat: free[0] && free[0].id, amount: "" }; openSheet(sheetBudgetCat, "money"); },
   editBudget: (el) => { BG = { id: el.dataset.id, cat: el.dataset.id, amount: inAmt(catBudgets()[el.dataset.id]) }; openSheet(sheetBudgetCat, "money"); },
   bgCat: (el) => { BG.cat = el.dataset.v; drawSheet(); },
@@ -262,7 +271,7 @@ document.addEventListener("change", async e => {
 });
 document.addEventListener("input", e => {
   const el = e.target;
-  if (el.dataset.rc && RC) { RC[el.dataset.rc] = el.value; return; }
+  if (el.dataset.rc && RC) { if (el.dataset.rc === "days") el.value = el.value.replace(/\D/g, ""); RC[el.dataset.rc] = el.value; const h = $("#rcThen"); if (h) h.textContent = rcThen(); return; }
   if (el.dataset.bg && BG) { BG[el.dataset.bg] = el.value; return; }
   if (el.dataset.sp && SP) { SP[el.dataset.sp] = el.value; if (el.dataset.sp === "amount") { clearTimeout(SP.tm); SP.tm = setTimeout(() => { const pos = el.selectionStart; drawSheet(); const f = $('[data-sp="amount"]'); if (f) { f.focus(); try { f.setSelectionRange(pos, pos); } catch (x) { } } }, 600); } return; }
   if (el.dataset.sr) { SR.q = el.value; const r = $("#srRes"); if (r) r.innerHTML = searchResults(); }

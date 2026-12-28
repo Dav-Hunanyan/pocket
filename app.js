@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.16.0";
+const APP_VERSION = "2.17.0";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -1156,7 +1156,7 @@ function ics(r) {
   const end = new Date(parseD(r.date || today()).getTime()); const [h, m] = (r.time || "09:00").split(":").map(Number); end.setHours(h, m + 15);
   const dte = ds(end).replace(/-/g, "") + "T" + pad2(end.getHours()) + pad2(end.getMinutes()) + "00";
   const txt = r.text.replace(/[\\,;]/g, c => "\\" + c).replace(/\n/g, " ");
-  const rr = { day: "DAILY", week: "WEEKLY", month: "MONTHLY" }[r.rep];
+  const rr = { day: "DAILY", week: "WEEKLY", month: "MONTHLY", days: "DAILY;INTERVAL=" + r.n }[r.rep];
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Pocket//EN", "BEGIN:VEVENT", "UID:" + r.id + "@pocket", "DTSTAMP:" + new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z", "DTSTART:" + dt, "DTEND:" + dte, "SUMMARY:" + txt];
   if (rr) lines.push("RRULE:FREQ=" + rr);
   lines.push("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + txt, "TRIGGER:PT0M", "END:VALARM", "END:VEVENT", "END:VCALENDAR");
