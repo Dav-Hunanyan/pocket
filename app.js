@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.18.0";
+const APP_VERSION = "2.19.0";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -278,7 +278,7 @@ let pinTyped = "", hiddenAt = 0;
 function lockScreen(msg) {
   applyTheme(); setAccent("today");
   if (D) log("locked");
-  D = null; KEY = null; pinTyped = ""; closeSheet(); tipHide();
+  D = null; KEY = null; pinTyped = ""; closeSheet(); tipHide(); wkHide();
   document.getElementById("app").innerHTML = `<div class="lock" id="lock">
     <div class="ico dark">${svg("lock")}</div>
     <div class="t" style="font-size:20px">Pocket</div>
@@ -485,14 +485,15 @@ function scrToday() {
   return `<div class="body" style="gap:14px">
     <div class="top"><span style="font-size:20px;font-weight:700;letter-spacing:-.3px">${esc(L().wd_long[d.getDay()] + ", " + d.getDate() + " " + L().months[d.getMonth()])}</span>
       <button class="round" data-a="go" data-v="settings" aria-label="${esc(t("settings"))}">${svg("gear", 2)}</button></div>
-    ${tipCard()}${depEndCards()}${backupNudge()}${oneTapCard()}${walCard()}${budgetCard()}
+    ${tipCard()}${depEndCards()}${reviewCard()}${backupNudge()}${oneTapCard()}${walCard()}${budgetCard()}
     ${gauge(curMonth())}
     ${crTodayCard()}
     ${comingCard()}
     <div class="sec"><h2>${esc(t("reminders"))}</h2><button class="act" style="padding:0" data-a="tab" data-v="rem">${esc(t("see_all"))}</button></div>
     ${rems.length ? `<div class="list">${rems.slice(0, 5).map(remRow).join("")}</div>` : `<div class="card empty" style="padding:18px">${esc(t("nothing_due"))}</div>`}
     <div class="sec"><h2>${esc(t("habits"))}</h2>${hs.length ? `<span class="s">${esc(t("n_of_m_done", { a: doneH, b: hs.length }))}</span>` : ""}</div>
-    ${hs.length ? `<div class="hbox">${hs.map(h => `<button class="htile" data-a="habitTick" data-id="${h.id}" aria-pressed="${!!h.log[now]}"><span class="htick ${h.log[now] ? "on" : ""}" style="width:40px;height:40px;${h.log[now] ? `background:${habitColor(h)};border-color:${habitColor(h)}` : ""}">${h.log[now] ? svg("check", 3) : ""}</span><span class="t">${esc(h.name)}</span><span class="s" style="font-size:12px">${esc(h.per >= 7 ? (streak(h) ? (streak(h) === 1 ? t("n_day") : t("n_days", { n: streak(h) })) : "—") : habitWeek(h) + "/" + h.per)}</span></button>`).join("")}</div>`
+    ${workRows()}
+    ${hs.length ? `<div class="hbox">${hs.filter(h => !workOf(h)).map(h => `<button class="htile" data-a="habitTick" data-id="${h.id}" aria-pressed="${!!h.log[now]}"><span class="htick ${h.log[now] ? "on" : ""}" style="width:40px;height:40px;${h.log[now] ? `background:${habitColor(h)};border-color:${habitColor(h)}` : ""}">${h.log[now] ? svg("check", 3) : ""}</span><span class="t">${esc(h.name)}</span><span class="s" style="font-size:12px">${esc(h.per >= 7 ? (streak(h) ? (streak(h) === 1 ? t("n_day") : t("n_days", { n: streak(h) })) : "—") : habitWeek(h) + "/" + h.per)}</span></button>`).join("")}</div>`
       : `<button class="ghost" data-a="newHabit">${esc(t("new_habit"))}</button>`}
     ${pins.length ? `<div class="sec"><h2>${esc(t("pinned"))}</h2><button class="act" style="padding:0" data-a="tab" data-v="notes">${esc(t("notes"))}</button></div><div class="tiles two">${pins.map(noteTile).join("")}</div>` : ""}
   </div>`;
@@ -620,7 +621,7 @@ function scrHabits() {
           <span style="min-width:0"><span class="t" style="font-size:17px;display:block">${esc(h.name)}</span><span class="s">${esc(h.per >= 7 ? t("every_day_cap") : t("times_week_cap", { n: h.per }) + " · " + t("this_week_short", { a: habitWeek(h), b: h.per }))}</span></span></button>
         <button class="htick2 ${on ? "on" : ""}" data-a="habitTick" data-id="${h.id}" aria-label="${esc(h.name)}" aria-pressed="${on}" style="border-color:${col};background:${on ? col : "transparent"}">${svg("check", 3)}</button></div>
       <div class="blocks">${blocks}</div>
-      <div style="display:flex;justify-content:space-between"><span class="s" style="font-weight:600;${on || streak(h) ? "color:var(--green-ink)" : ""}">${esc(habitSub(h) || t("n_of_m_done", { a: 1, b: 1 }))}</span><span class="s">${esc(t("last14"))}</span></div></div>`;
+      <div style="display:flex;justify-content:space-between"><span class="s" style="font-weight:600;${on || streak(h) ? "color:var(--green-ink)" : ""}">${esc(habitSub(h) || t("n_of_m_done", { a: 1, b: 1 }))}</span><span class="s">${esc(t("last14"))}</span></div>${workBtn(h)}</div>`;
   };
   return `<div class="body" style="gap:14px"><div class="top"><h1 class="h1" style="padding:0">${esc(t("habits"))}</h1><span class="s">${esc(L().months[new Date().getMonth()])}</span></div>
     ${hs.length ? `<div class="card" style="display:flex;align-items:center;gap:16px">
@@ -800,6 +801,7 @@ function scrMonth(k) {
   const days = [...new Set(monthTx(k).map(x => x.date))].sort().reverse();
   const wd = L().wd; const head = [1, 2, 3, 4, 5, 6, 0].map(i => `<span class="s">${esc(wd[i])}</span>`).join("");
   return `<div class="body sub">${topBack(t("history"))}<h1 class="h1">${esc(L().months[m - 1] + " " + y)}</h1>
+    ${revLink(k)}
     <div class="tiles two"><div class="card" style="padding:16px"><div class="s">${esc(t("spent"))}</div><div class="t num" style="font-size:20px">${fmt(sum(exp))}</div></div>
       <div class="card" style="padding:16px"><div class="s">${esc(t("income"))}</div><div class="t num pos" style="font-size:20px">${fmt(sum(inc), true)}</div></div></div>
     <div class="card" style="padding:14px 12px;display:flex;flex-direction:column;gap:8px">
@@ -900,7 +902,7 @@ function render() {
   let html;
   if (top) {
     const [v, id] = top;
-    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "recur" ? scrRecur() : v === "budgets" ? scrBudgets() : v === "trends" ? scrTrends() : v === "search" ? scrSearch() : v === "stmt" ? scrStmt() : v === "hist" ? scrHist() : v === "month" ? scrMonth(id) : v === "day" ? scrDay(id) : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "wallet" ? scrWallet() : v === "savings" ? scrSavings() : v === "coin" ? scrCoin(id) : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
+    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "recur" ? scrRecur() : v === "budgets" ? scrBudgets() : v === "trends" ? scrTrends() : v === "search" ? scrSearch() : v === "stmt" ? scrStmt() : v === "hist" ? scrHist() : v === "month" ? scrMonth(id) : v === "day" ? scrDay(id) : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "review" ? scrReview(id) : v === "wallet" ? scrWallet() : v === "savings" ? scrSavings() : v === "coin" ? scrCoin(id) : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
   } else {
     html = { today: scrToday, notes: scrNotes, rem: scrRem, money: scrMoney, habits: scrHabits }[UI.tab]() +
       `<button class="fab" data-a="fab" aria-label="${esc(t("add"))}">${svg("plus", 2.4)}</button>` + tabbar();
@@ -1020,6 +1022,7 @@ function sheetHabit() {
     <label class="field"><span class="s">${esc(t("habit_name"))}</span><input id="hName" value="${esc(HB.name)}" maxlength="30"></label>
     <div class="label" style="margin:0">${esc(t("how_often"))}</div>
     <div class="chips">${[7, 6, 5, 4, 3, 2, 1].map(n => `<button class="chip ${HB.per === n ? "on" : ""}" data-a="hbPer" data-v="${n}">${esc(n === 7 ? t("every_day") : t("per_week_n", { n }))}</button>`).join("")}</div>
+    ${wkHabitRow()}
     <div class="label" style="margin:0">${esc(t("pick_icon"))}</div>
     <div class="iconpick">${HABIT_ICONS.map(i => `<button class="${HB.icon === i ? "on" : ""}" data-a="hbIcon" data-v="${i}" aria-label="${i}" style="${HB.icon === i ? `background:${HB.color};color:#FFF` : ""}">${svg(i)}</button>`).join("")}</div>
     <div class="label" style="margin:0">${esc(t("colour"))}</div>
@@ -1244,7 +1247,7 @@ const A = {
   hbIcon: (el) => { HB.name = $("#hName").value; HB.icon = el.dataset.v; drawSheet(); },
   hbColor: (el) => { HB.name = $("#hName").value; HB.color = el.dataset.v; drawSheet(); },
   hbPer: (el) => { HB.name = $("#hName").value; HB.per = +el.dataset.v; drawSheet(); },
-  hbSave: () => { const name = $("#hName").value.trim(); if (!name) return; if (HB.id) Object.assign(D.habits.find(x => x.id === HB.id), { name, per: HB.per, icon: HB.icon, color: HB.color }); else D.habits.push({ id: uid(), name, per: HB.per, icon: HB.icon, color: HB.color, log: {} }); act(HB.id ? "edit_habit" : "add_habit", name); save(); closeSheet(); render(); },
+  hbSave: () => { const name = $("#hName").value.trim(); if (!name) return; if (HB.id) Object.assign(D.habits.find(x => x.id === HB.id), { name, per: HB.per, icon: HB.icon, color: HB.color, work: HB.work || null }); else D.habits.push({ id: uid(), name, per: HB.per, icon: HB.icon, color: HB.color, work: HB.work || null, log: {} }); act(HB.id ? "edit_habit" : "add_habit", name); save(); closeSheet(); render(); },
   hbDel: () => { if (!confirm(t("delete_habit"))) return; act("del_habit", HB.name); D.habits = D.habits.filter(x => x.id !== HB.id); save(); closeSheet(); render(); },
   habitTick: (el) => { const h = D.habits.find(x => x.id === el.dataset.id), d = today(); if (h.log[d]) delete h.log[d]; else h.log[d] = 1; act(h.log[d] ? "habit_done" : "habit_undone", h.name); save(); render(); },
   // debts

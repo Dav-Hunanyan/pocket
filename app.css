@@ -296,3 +296,36 @@ html:not(.classic) .walcard,html:not(.classic) .walhero{color:#FFF}
 .walhero hr{border:0;border-top:1px solid currentColor;opacity:.3;margin:12px 0}
 .walhero .big{margin:2px 0 6px;overflow-wrap:anywhere}
 .wbox{display:flex;flex-direction:column;gap:12px}
+
+/* 2.19: workout */
+:root{--wk:#15803D}
+html.dark{--wk:#22A559}
+html.classic{--wk:var(--ink)}
+.wkgo{height:44px;padding:0 18px;border:0;border-radius:22px;background:#15803D;color:#FFF;font-size:15px;font-weight:700;cursor:pointer;flex:none}
+.wkgo.wide{width:100%;margin-top:12px}
+html.classic .wkgo,html.classic .wkbig{background:var(--ink);color:var(--on-ink)}
+.workview{position:fixed;inset:0;z-index:50;background:var(--bg);color:var(--ink);overflow-y:auto;overscroll-behavior:contain;animation:fade .2s}
+.workview .tipin{padding-left:16px;padding-right:16px}
+.workview .tiptop button{color:var(--ink)}
+.wkmid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:20px 0;min-height:300px}
+.wkset{font-size:17px;font-weight:600;color:var(--wk)}
+.wkname{font-size:44px;font-weight:700;letter-spacing:-1px;line-height:1.15;max-width:100%;overflow-wrap:anywhere;text-wrap:balance}
+.wkn{display:flex;align-items:center;gap:18px;font-size:26px;color:var(--grey);margin-top:6px}
+.wkn button{width:48px;height:48px;border-radius:24px;border:0;background:var(--card);color:var(--ink);display:grid;place-items:center;padding:0;cursor:pointer;touch-action:manipulation}
+.wkn svg{width:20px;height:20px}
+.wkring{position:relative;width:220px;height:220px;margin-bottom:10px}
+.wkring svg{width:220px;height:220px;display:block}
+.wkring>div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.wkring b{font-size:58px;letter-spacing:-2px;line-height:66px}
+.wkring .s{font-size:16px}
+.wklist{display:flex;flex-direction:column;gap:4px;margin-bottom:14px}
+.wkrow{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 16px;border-radius:16px;background:var(--card);font-size:15px}
+.wkrow b:first-child{font-size:16px}
+.wkrow.on{background:var(--green-soft)}
+.wkrow.on b:first-child{color:var(--green-ink)}
+.wkrow svg{width:18px;height:18px;flex:none;color:var(--green-ink)}
+.wkbig{min-height:60px;border:0;border-radius:18px;background:#15803D;color:#FFF;font-size:18px;font-weight:700;cursor:pointer;flex:none}
+.wkskip{padding:14px;color:var(--grey);font-size:15px;text-align:center}
+.qename>svg{width:18px;height:18px;flex:none;color:var(--faint)}
+.sheet>.row{flex:none;padding-top:10px;padding-bottom:10px}
+.sheet>.grab{flex:none}
