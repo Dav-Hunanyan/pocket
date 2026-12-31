@@ -94,11 +94,12 @@ function scrWallet() {
     <div class="card hero walhero">${curs.map(c => `<div class="wline"><span>${CURS[c]} ${c}</span><b class="num">${esc(walFmt(tt.by[c], c))}</b></div>${c !== "AMD" ? `<div class="s num" style="text-align:right">≈ ${fmt(tt.by[c] * rate(c))}</div>` : ""}`).join("")}
       ${fx.length ? `<hr>` : ""}<div class="s">${esc(t("wl_all"))}</div><div class="big">${fmt(tt.all)}</div>
       <div class="s">${esc([diff ? t("wl_month", { a: fmt(diff, true) }) : "", ...fx.map(c => "1 " + CURS[c] + " = " + String(rate(c)).replace(".", ",") + " ֏")].filter(Boolean).join(" · "))}</div></div>
-    <button class="secondary" data-a="walEx" style="background:var(--card)">${esc(t("wl_exchange"))}</button>
+    <div class="tiles two"><button class="secondary" data-a="walAdd" data-v="1" style="background:var(--card)">+ ${esc(t("add"))}</button><button class="secondary" data-a="walAdd" data-v="-1" style="background:var(--card)">− ${esc(t("wl_take_btn"))}</button></div>
+    <button class="secondary" data-a="walEx" style="background:var(--card);margin-top:-6px">${esc(t("wl_exchange"))}</button>
     <div class="sec"><h2>${esc(t("wl_where"))}</h2></div>
     <div class="list">${row("cash", "wallet", "#16A34A", t("wl_cash"), 'data-a="walSet"')}${row("dep", "bank", SAV_COLOR.dep, t("deposits"), sav)}${row("stock", "trend", SAV_COLOR.stock, t("stocks"), sav)}${row("crypto", "coin", SAV_COLOR.crypto, t("crypto"), sav)}${row("goal", "target", SAV_COLOR.goal, t("goals"), sav)}${row("inn", "down", "#2563EB", t("owed_to_you"), deb)}${row("out", "up", "#DC2626", t("you_owe"), deb)}</div>
     <div class="sec"><h2>${esc(t("wl_by_month"))}</h2></div>${walChart(tt.all)}
-    ${log.length ? `<div class="sec"><h2>${esc(t("wl_changes"))}</h2></div><div class="list">${log.map(m => { const off = m.k !== "fix" && !walCounts(m.date, m.at); return `<div class="row"><div class="grow"><div class="t clip">${esc(t("wl_k_" + m.k))}${m.note ? " · " + esc(m.note) : ""}</div><div class="s">${esc(dayLabel(m.date))}${off ? " · " + esc(t(m.date > today() ? "wl_not_yet" : "wl_before")) : ""}</div></div><span class="t num ${off ? "faint" : m.amt > 0 ? "pos" : ""}">${esc(walFmt(m.amt, m.cur, true))}</span></div>`; }).join("")}</div>` : ""}
+    ${log.length ? `<div class="sec"><h2>${esc(t("wl_changes"))}</h2></div><div class="list">${log.map(m => { const off = m.k !== "fix" && !walCounts(m.date, m.at); const own = m.k === "add" || m.k === "take"; return `<div class="row" ${own ? `data-a="waDel" data-id="${esc(m.id)}" role="button" tabindex="0" style="cursor:pointer"` : ""}><div class="grow"><div class="t clip">${esc(t("wl_k_" + m.k))}${m.note ? " · " + esc(m.note) : ""}</div><div class="s">${esc(dayLabel(m.date))}${off ? " · " + esc(t(m.date > today() ? "wl_not_yet" : "wl_before")) : ""}</div></div><span class="t num ${off ? "faint" : m.amt > 0 ? "pos" : ""}">${esc(walFmt(m.amt, m.cur, true))}</span></div>`; }).join("")}</div>` : ""}
     <div class="hint">${esc(t("wl_since", { d: yDay(D.wallet.day) }))}</div></div>`;
 }
 
@@ -116,6 +117,21 @@ function wsDiff() {
   if (!walOn()) return `<div class="hint">${esc(t("wl_first_hint"))}</div>`;
   const d = wsChanges(); if (!d.length) return "";
   return `<div class="list" style="background:var(--soft)">${d.map(([c, a]) => `<div class="row"><span class="grow">${esc(t("wl_diff"))} ${CURS[c]}</span><b class="num">${esc(walFmt(a, c, true))}</b></div>`).join("")}</div><div class="hint" style="margin-top:8px">${esc(t("wl_fix_hint"))}</div>`;
+}
+
+/* ---------- add or remove an amount by hand (2.21): not income, not an expense ---------- */
+let WA = null;
+const waMark = c => WA.sign > 0 ? "+" + CURS[c] : "−" + CURS[c];
+function sheetWalAdd() {
+  return `<div class="shead"><button class="act" data-a="close">${esc(t("cancel"))}</button><b>${esc(t(WA.sign > 0 ? "wl_k_add" : "wl_k_take"))}</b><span style="width:60px"></span></div>
+    <div class="chips">${walCurs().map(c => `<button class="chip ${WA.cur === c ? "on" : ""}" data-a="waCur" data-v="${c}" aria-pressed="${WA.cur === c}">${CURS[c]} ${c}</button>`).join("")}</div>
+    <label class="field accf"><span class="s">${esc(t("amount"))} (${esc(waMark(WA.cur))})</span><input class="amt" id="waAmt" data-wa="a" inputmode="decimal" value="${esc(WA.a)}" placeholder="0" style="font-size:22px;font-weight:700"></label>
+    <label class="field"><span class="s">${esc(t("note_field"))}</span><input data-wa="note" value="${esc(WA.note)}" maxlength="60"></label>
+    <div class="hint">${esc(t(WA.sign > 0 ? "wl_add_hint" : "wl_take_hint"))}</div><button class="primary" data-a="waSave">${esc(t("save"))}</button>`;
+}
+function waRemove(id) {
+  const m = D && D.wallet && D.wallet.moves.find(x => x.id === id); if (!m) return;
+  D.wallet.moves = D.wallet.moves.filter(x => x !== m); act("wl_undo", walFmt(m.amt, m.cur, true) + (m.note ? " · " + m.note : "")); save(); render();
 }
 
 /* ---------- exchange ---------- */
@@ -212,6 +228,17 @@ Object.assign(A, {
     }
     walSnap(true); save(); closeSheet(); render(); toast(t("saved"));
   },
+  walAdd: el => { WA = { sign: +el.dataset.v, cur: "AMD", a: "", note: "" }; openSheet(sheetWalAdd, "money"); setTimeout(() => { const f = $("#waAmt"); if (f) f.focus(); }, 280); },
+  waCur: el => { WA.cur = el.dataset.v; drawSheet(); },
+  waSave: () => {
+    const a = amt(WA.a); if (a <= 0) { toast(t("enter_amount")); return; }
+    const k = WA.sign > 0 ? "add" : "take"; walMove(k, WA.cur, WA.sign * a, { note: WA.note.trim() });
+    const m = D.wallet.moves[D.wallet.moves.length - 1], txt = walFmt(m.amt, m.cur, true); act("wl_" + k, txt + (m.note ? " · " + m.note : "")); save(); closeSheet(); render();
+    qkHideBar(); const b = document.createElement("div"); b.className = "undobar"; b.setAttribute("role", "status");
+    b.innerHTML = `${svg("check", 3)}<span class="grow clip">${esc(txt)}</span><button data-a="waUndo" data-id="${esc(m.id)}">${esc(t("qk_undo"))}</button>`; document.body.appendChild(b); qkTimer = setTimeout(qkHideBar, 5000);
+  },
+  waUndo: el => { const id = el.dataset.id; qkHideBar(); waRemove(id); },
+  waDel: el => { if (confirm(t("wl_undo_ask"))) { waRemove(el.dataset.id); toast(t("deleted")); } },
   walEx: () => { const o = D.wallet.curs.find(c => c !== "AMD") || "USD"; WX = { from: "AMD", to: o, a: "", b: "", touched: false }; openSheet(sheetWalEx, "money"); },
   wxCur: el => { const k = el.dataset.k, o = k === "from" ? "to" : "from", v = el.dataset.v; if (WX[o] === v) WX[o] = WX[k]; WX[k] = v; if (!WX.touched) WX.b = amt(WX.a) ? inAmt(walConv(amt(WX.a), WX.from, WX.to)) : ""; drawSheet(); },
   wxSave: () => {
@@ -247,7 +274,8 @@ Object.assign(A, {
 });
 document.addEventListener("input", e => {
   const d = e.target.dataset, v = e.target.value; if (!D) return;
-  if (d.ws && WS) { WS.v[d.ws] = v; $("#wsDiff").innerHTML = wsDiff(); }
+  if (d.wa && WA) WA[d.wa] = v;
+  else if (d.ws && WS) { WS.v[d.ws] = v; $("#wsDiff").innerHTML = wsDiff(); }
   else if (d.wx && WX) { WX[d.wx] = v; if (d.wx === "b") WX.touched = true; else if (!WX.touched) { WX.b = amt(v) ? inAmt(walConv(amt(v), WX.from, WX.to)) : ""; $("#wxB").value = WX.b; } }
   else if (d.wb) { WB.amount = v; WB.touched = true; if (WB.cur == null) WB.cur = wbCur(); }
   else if (d.we && WE) { WE[d.we] = v; if (d.we === "amount") { $("#weRows").innerHTML = weRows(); $("#weAdd").textContent = t("wl_add_n", { a: fmt(amt(v)) }); } }

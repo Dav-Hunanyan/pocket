@@ -139,7 +139,7 @@ function searchHits() {
 function searchResults() {
   const hits = searchHits(), tot = hits.reduce((s, x) => s + (x.kind === "inc" ? x.amount : -x.amount), 0), q = SR.q.trim();
   const mark = s => { if (!q) return esc(s); const i = s.toLowerCase().indexOf(q.toLowerCase()); return i < 0 ? esc(s) : esc(s.slice(0, i)) + `<mark>${esc(s.slice(i, i + q.length))}</mark>` + esc(s.slice(i + q.length)); };
-  return `<div class="card" style="display:flex;justify-content:space-between;padding:14px 16px"><span class="s" style="font-weight:600">${esc(t("n_found", { n: hits.length }))}</span><span class="t num">${netH(hits, tot)}</span></div>
+  return `<div class="card" style="display:flex;justify-content:space-between;padding:14px 16px"><span class="s" style="font-weight:600">${esc(t("n_found", { n: hits.length }))}</span><span class="t num">${fmtH(tot, true)}</span></div>
     ${hits.length ? `<div class="list">${hits.slice(0, 200).map(x => { const c = catOf(x.cat); return `<button class="row" data-a="editTx" data-id="${x.id}">${catIco(c)}<div class="grow"><div class="t clip">${mark(x.note || catName(c))}</div><div class="s clip">${esc(catName(c))} · ${esc(shortDay(x.date))}</div></div><span class="t num ${x.kind === "inc" ? "pos" : ""}">${txAmt(x)}</span></button>`; }).join("")}</div>` : `<div class="card empty">${esc(t("no_found"))}</div>`}`;
 }
 function scrSearch() {

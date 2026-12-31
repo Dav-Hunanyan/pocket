@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.20.0";
+const APP_VERSION = "2.21.0";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -593,7 +593,7 @@ function scrMoney() {
         <span style="font-size:14px;font-weight:600;min-width:64px;text-align:center">${esc(monthName(k))}</span>
         <button class="round" style="width:32px;height:36px;${isCur ? "opacity:.25;pointer-events:none" : ""}" data-a="month" data-v="1" aria-label="Next month">${svg("chev", 2.2)}</button></div></span></div>
     ${moneyCard(k, false).replace('<div class="card"', '<div class="card hero"')}
-    ${cats.length ? `<div class="sec"><h2>${esc(t("by_category"))}</h2></div><div class="list">${cats.map(id => { const c = catOf(id), p = by[id] / spent * 100; return `<div class="row">${catIco(c)}<div class="grow" style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px"><span class="t clip">${esc(catName(c))}</span><span class="t num">${fmt(by[id])}</span></div><div style="display:flex;align-items:center;gap:10px"><div class="track grow" style="height:6px"><div class="fill" style="width:${p}%;background:${catColor(c)}"></div></div><span class="s num" style="width:34px;text-align:right">${Math.round(p)}%</span></div></div></div>`; }).join("")}</div>` : ""}
+    ${cats.length ? `<div class="sec"><h2>${esc(t("by_category"))}</h2></div><div class="list">${cats.map(id => { const c = catOf(id), p = by[id] / spent * 100; return `<div class="row">${catIco(c)}<div class="grow" style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px"><span class="t clip">${esc(catName(c))}</span><span class="t num">${fmtH(by[id])}</span></div><div style="display:flex;align-items:center;gap:10px"><div class="track grow" style="height:6px"><div class="fill" style="width:${p}%;background:${catColor(c)}"></div></div><span class="s num" style="width:34px;text-align:right">${Math.round(p)}%</span></div></div></div>`; }).join("")}</div>` : ""}
     <div class="tiles two">
       <div class="card" style="padding:16px"><div class="s">${esc(t("income"))}</div><div class="t num pos" style="font-size:20px">${fmtH(sum(inc), true)}</div></div>
       <button class="card tile" style="padding:16px;gap:0" data-a="go" data-v="debts"><div class="s">${esc(t("owed_to_you"))}</div><div class="t num" style="font-size:20px">${fmtH(owed)}</div></button></div>
@@ -802,7 +802,7 @@ function scrMonth(k) {
   const wd = L().wd; const head = [1, 2, 3, 4, 5, 6, 0].map(i => `<span class="s">${esc(wd[i])}</span>`).join("");
   return `<div class="body sub">${topBack(t("history"))}<h1 class="h1">${esc(L().months[m - 1] + " " + y)}</h1>
     ${revLink(k)}
-    <div class="tiles two"><div class="card" style="padding:16px"><div class="s">${esc(t("spent"))}</div><div class="t num" style="font-size:20px">${fmt(sum(exp))}</div></div>
+    <div class="tiles two"><div class="card" style="padding:16px"><div class="s">${esc(t("spent"))}</div><div class="t num" style="font-size:20px">${fmtH(sum(exp))}</div></div>
       <div class="card" style="padding:16px"><div class="s">${esc(t("income"))}</div><div class="t num pos" style="font-size:20px">${fmtH(sum(inc), true)}</div></div></div>
     <div class="card" style="padding:14px 12px;display:flex;flex-direction:column;gap:8px">
       <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center">${head}</div>
