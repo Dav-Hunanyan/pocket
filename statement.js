@@ -33,14 +33,14 @@ function scrStmt() {
       <span class="over">${esc(longDay(st.a) + " – " + longDay(st.b))}</span>
       <div style="background:var(--acc-soft);border-radius:18px;padding:14px 16px">
         <div class="s" style="font-weight:600">${esc(t("total"))} · ${esc(t("total_hint"))}</div>
-        <div class="big ${st.inc - st.exp < 0 ? "neg" : ""}" style="font-size:34px">${fmt(st.inc - st.exp, true)}</div></div>
+        <div class="big ${st.inc - st.exp < 0 ? "neg" : ""}" style="font-size:34px">${st.inc ? fmtH(st.inc - st.exp, true) : fmt(-st.exp, true)}</div></div>
       <div class="tiles two">
-        <div><div class="s">${esc(t("income"))}</div><div class="t num pos">${fmt(st.inc, true)}</div></div>
+        <div><div class="s">${esc(t("income"))}</div><div class="t num pos">${fmtH(st.inc, true)}</div></div>
         <div><div class="s">${esc(t("expenses_tab"))}</div><div class="t num">${fmt(-st.exp, true)}</div></div></div>
       <span class="s">${esc(st.list.length === 1 ? t("one_entry") : t("n_entries", { n: st.list.length }))}</span></div>
     <div class="tiles two"><button class="primary" data-a="stmtPdf" ${st.list.length ? "" : "disabled style=\"opacity:.4\""}>${esc(t("save_pdf"))}</button><button class="secondary" data-a="stmtCsv" ${st.list.length ? "" : "disabled style=\"opacity:.4\""}>${esc(t("save_csv"))}</button></div>
     <div class="hint">${esc(t("stmt_hint"))}</div>
-    ${st.list.length ? Object.keys(days).sort().reverse().map(d => `<div class="sec" style="margin-top:2px"><span class="s" style="font-weight:600">${esc(dayLabel(d))}</span></div><div class="list">${days[d].map(x => { const c = catOf(x.cat); return `<div class="row">${catIco(c)}<div class="grow"><div class="t clip">${esc(x.note || catName(c))}</div><div class="s clip">${esc(catName(c))}${x.time ? " · " + x.time : ""}</div></div><div class="end"><div class="t num ${x.kind === "inc" ? "pos" : ""}">${fmt(x.kind === "inc" ? x.amount : -x.amount, true)}</div>${x.orig != null && x.cur !== "AMD" ? `<div class="s num">${esc(fmtCur(x.orig, x.cur))}</div>` : ""}</div></div>`; }).join("")}</div>`).join("")
+    ${st.list.length ? Object.keys(days).sort().reverse().map(d => `<div class="sec" style="margin-top:2px"><span class="s" style="font-weight:600">${esc(dayLabel(d))}</span></div><div class="list">${days[d].map(x => { const c = catOf(x.cat); return `<div class="row">${catIco(c)}<div class="grow"><div class="t clip">${esc(x.note || catName(c))}</div><div class="s clip">${esc(catName(c))}${x.time ? " · " + x.time : ""}</div></div><div class="end"><div class="t num ${x.kind === "inc" ? "pos" : ""}">${txAmt(x)}</div>${x.orig != null && x.cur !== "AMD" ? `<div class="s num">${esc(txOrig(x))}</div>` : ""}</div></div>`; }).join("")}</div>`).join("")
       : `<div class="card empty">${esc(t("no_entries"))}</div>`}
   </div>`;
 }

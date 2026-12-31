@@ -43,14 +43,14 @@ function recRow(r, withActions) {
   return `<div class="row" style="${due ? "align-items:flex-start" : ""}"><button data-a="editRec" data-id="${r.id}" style="display:flex;align-items:center;gap:12px;flex:1;min-width:0;background:none;border:0;padding:0;text-align:left;color:inherit;cursor:pointer">${catIco(c)}
     <div class="grow"><div class="t clip">${esc(r.name)}</div><div class="s" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:2px">${withActions ? `<span class="tag ${cls}">${esc(when)}</span>` : ""}<span>${esc(shortDay(r.next) + " · " + everyLabel(r).toLowerCase())}</span></div>
     ${due && withActions ? `<div style="display:flex;gap:8px;margin-top:8px"><span class="chip on" data-a="recAdd" data-id="${r.id}" style="height:32px">${esc(t("rec_add"))}</span><span class="chip" data-a="recSkip" data-id="${r.id}" style="height:32px;background:var(--soft)">${esc(t("rec_skip"))}</span></div>` : ""}</div></button>
-    <span class="t num ${r.kind === "inc" ? "pos" : ""}">${r.kind === "inc" ? "+" : ""}${r.cur && r.cur !== "AMD" ? esc(fmtCur(r.orig, r.cur)) : fmt(r.amount)}</span></div>`;
+    <span class="t num ${r.kind === "inc" ? "pos" : ""}">${r.kind === "inc" && hid() ? DOTS + " ֏" : (r.kind === "inc" ? "+" : "") + (r.cur && r.cur !== "AMD" ? esc(fmtCur(r.orig, r.cur)) : fmt(r.amount))}</span></div>`;
 }
 function scrRecur() {
   const out = D.recurring.filter(r => r.kind === "exp"), inn = D.recurring.filter(r => r.kind === "inc");
   const tot = a => a.reduce((s, r) => s + perMonth({ ...r, amount: recAmd(r) }), 0);
   const grp = (l, a) => a.length ? `<div class="label">${esc(l)}</div><div class="list">${a.sort((p, q) => p.next.localeCompare(q.next)).map(r => recRow(r, true)).join("")}</div>` : "";
   return `<div class="body sub">${topBack(t("money"))}<h1 class="h1">${esc(t("repeating"))}</h1>
-    ${D.recurring.length ? `<div class="card" style="display:flex;gap:10px;padding:12px"><div class="cnt acc" style="cursor:default"><span class="s">${esc(t("rec_out"))}</span><b class="num" style="font-size:20px">${fmt(tot(out))}</b></div><div class="cnt" style="cursor:default"><span class="s">${esc(t("rec_in"))}</span><b class="num pos" style="font-size:20px">${fmt(tot(inn), true)}</b></div></div>` : `<div class="card empty">${esc(t("no_rec"))}</div>`}
+    ${D.recurring.length ? `<div class="card" style="display:flex;gap:10px;padding:12px"><div class="cnt acc" style="cursor:default"><span class="s">${esc(t("rec_out"))}</span><b class="num" style="font-size:20px">${fmt(tot(out))}</b></div><div class="cnt" style="cursor:default"><span class="s">${esc(t("rec_in"))}</span><b class="num pos" style="font-size:20px">${fmtH(tot(inn), true)}</b></div></div>` : `<div class="card empty">${esc(t("no_rec"))}</div>`}
     ${grp(t("expenses_tab"), out)}${grp(t("income_tab"), inn)}
     <button class="ghost acclink" data-a="newRec" style="border-color:var(--acc)">+ ${esc(t("rec_new"))}</button></div>`;
 }
@@ -139,8 +139,8 @@ function searchHits() {
 function searchResults() {
   const hits = searchHits(), tot = hits.reduce((s, x) => s + (x.kind === "inc" ? x.amount : -x.amount), 0), q = SR.q.trim();
   const mark = s => { if (!q) return esc(s); const i = s.toLowerCase().indexOf(q.toLowerCase()); return i < 0 ? esc(s) : esc(s.slice(0, i)) + `<mark>${esc(s.slice(i, i + q.length))}</mark>` + esc(s.slice(i + q.length)); };
-  return `<div class="card" style="display:flex;justify-content:space-between;padding:14px 16px"><span class="s" style="font-weight:600">${esc(t("n_found", { n: hits.length }))}</span><span class="t num">${fmt(tot, true)}</span></div>
-    ${hits.length ? `<div class="list">${hits.slice(0, 200).map(x => { const c = catOf(x.cat); return `<button class="row" data-a="editTx" data-id="${x.id}">${catIco(c)}<div class="grow"><div class="t clip">${mark(x.note || catName(c))}</div><div class="s clip">${esc(catName(c))} · ${esc(shortDay(x.date))}</div></div><span class="t num ${x.kind === "inc" ? "pos" : ""}">${fmt(x.kind === "inc" ? x.amount : -x.amount, true)}</span></button>`; }).join("")}</div>` : `<div class="card empty">${esc(t("no_found"))}</div>`}`;
+  return `<div class="card" style="display:flex;justify-content:space-between;padding:14px 16px"><span class="s" style="font-weight:600">${esc(t("n_found", { n: hits.length }))}</span><span class="t num">${netH(hits, tot)}</span></div>
+    ${hits.length ? `<div class="list">${hits.slice(0, 200).map(x => { const c = catOf(x.cat); return `<button class="row" data-a="editTx" data-id="${x.id}">${catIco(c)}<div class="grow"><div class="t clip">${mark(x.note || catName(c))}</div><div class="s clip">${esc(catName(c))} · ${esc(shortDay(x.date))}</div></div><span class="t num ${x.kind === "inc" ? "pos" : ""}">${txAmt(x)}</span></button>`; }).join("")}</div>` : `<div class="card empty">${esc(t("no_found"))}</div>`}`;
 }
 function scrSearch() {
   const chip = (group, v, label) => `<button class="chip ${SR[group] === v ? "on" : ""}" data-a="srSet" data-g="${group}" data-v="${v}" style="${SR[group] === v ? "" : "background:var(--card)"}">${esc(label)}</button>`;
@@ -279,4 +279,4 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "spNew") { const v = e.target.value.trim(); if (v) { SP.people.push(v); drawSheet(); setTimeout(() => { const f = $("#spNew"); if (f) f.focus(); }, 20); } } });
 
-boot();
+// boot() runs at the end of mask.js, the last script

@@ -59,8 +59,9 @@ function parseQ(s) {
   else if ((s.match(/\./g) || []).length > 1 || /^[1-9]\d{0,2}\.\d{3}$/.test(s)) s = s.replace(/\./g, "");
   const n = parseFloat(s); return isFinite(n) && n > 0 ? n : 0;
 }
-function fmtQ(n) { if (!n) return "0"; return n.toLocaleString("de-DE", { maximumFractionDigits: n >= 1000 ? 2 : n >= 1 ? 4 : 8 }); }
+function fmtQ(n) { if (MASK) return "••••"; if (!n) return "0"; return n.toLocaleString("de-DE", { maximumFractionDigits: n >= 1000 ? 2 : n >= 1 ? 4 : 8 }); }
 function fmtUsd(n, sign) {
+  if (MASK) return DOTS;
   const v = Math.abs(n || 0);
   const s = "$" + (v >= 1000 ? v.toLocaleString("de-DE", { maximumFractionDigits: 0 }) : v >= 1 ? v.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : v === 0 ? "0" : v.toLocaleString("de-DE", { maximumSignificantDigits: 4 }));
   if (sign) return (n > 0.0000001 ? "+" : n < -0.0000001 ? "−" : "") + s;
