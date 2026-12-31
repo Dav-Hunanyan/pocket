@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.21.0";
+const APP_VERSION = "2.22.0";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -869,7 +869,7 @@ function sectionNow() {
   if (!top) return UI.tab;
   const v = top[0];
   if (["debts", "debt", "place", "note"].includes(v)) return "notes";
-  if (["savings", "wallet", "coin", "hist", "month", "day", "stmt", "recur", "budgets", "trends", "search"].includes(v)) return "money";
+  if (["savings", "wallet", "coin", "hist", "month", "day", "stmt", "recur", "budgets", "trends", "trcmp", "trcat", "search"].includes(v)) return "money";
   if (v === "cats") return UI.catSeg === "places" ? "notes" : "money";
   return "today";
 }
@@ -902,7 +902,7 @@ function render() {
   let html;
   if (top) {
     const [v, id] = top;
-    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "recur" ? scrRecur() : v === "budgets" ? scrBudgets() : v === "trends" ? scrTrends() : v === "search" ? scrSearch() : v === "stmt" ? scrStmt() : v === "hist" ? scrHist() : v === "month" ? scrMonth(id) : v === "day" ? scrDay(id) : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "review" ? scrReview(id) : v === "wallet" ? scrWallet() : v === "savings" ? scrSavings() : v === "coin" ? scrCoin(id) : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
+    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "recur" ? scrRecur() : v === "budgets" ? scrBudgets() : v === "trends" ? scrTrends() : v === "trcmp" ? scrTrCmp() : v === "trcat" ? scrTrCat(id) : v === "search" ? scrSearch() : v === "stmt" ? scrStmt() : v === "hist" ? scrHist() : v === "month" ? scrMonth(id) : v === "day" ? scrDay(id) : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "review" ? scrReview(id) : v === "wallet" ? scrWallet() : v === "savings" ? scrSavings() : v === "coin" ? scrCoin(id) : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
   } else {
     html = { today: scrToday, notes: scrNotes, rem: scrRem, money: scrMoney, habits: scrHabits }[UI.tab]() +
       `<button class="fab" data-a="fab" aria-label="${esc(t("add"))}">${svg("plus", 2.4)}</button>` + tabbar();

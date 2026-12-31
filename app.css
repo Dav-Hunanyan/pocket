@@ -329,3 +329,59 @@ html.classic .wkgo,html.classic .wkbig{background:var(--ink);color:var(--on-ink)
 .qename>svg{width:18px;height:18px;flex:none;color:var(--faint)}
 .sheet>.row{flex:none;padding-top:10px;padding-bottom:10px}
 .sheet>.grab{flex:none}
+
+/* 2.22 trends */
+:root{--tr-inc:#0D9488;--tr-exp:#EA580C;--tr-a:#2563EB;--tr-old:#8A8A93;--tr-bad:#B42318;--tr-good:#0F766E;--tr-on:#EAF4F3}
+html.dark{--tr-inc:#14A89A;--tr-exp:#F0702E;--tr-a:#5B8DEF;--tr-old:#85858F;--tr-bad:#FF8A7A;--tr-good:#3CC9B8;--tr-on:#20312F}
+html.classic{--tr-inc:var(--faint);--tr-exp:var(--ink);--tr-a:var(--faint);--tr-on:var(--soft)}
+.trsec{padding:0 4px;margin-top:6px}
+.trsec h2{margin:0;font-size:20px;line-height:26px;font-weight:700}
+.trhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.trhead .num{white-space:nowrap}
+.trname{display:flex;align-items:center;gap:6px;border:0;background:transparent;padding:6px 0;margin:-6px 0;font:inherit;font-size:18px;font-weight:700;color:inherit;cursor:pointer;text-align:left}
+.trname svg{width:18px;height:18px;color:var(--faint);flex:none}
+.trnums{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px 10px;margin-top:10px}
+.trnums .s{display:flex;align-items:center;min-height:19px}
+.trnums b{font-size:17px;line-height:24px;white-space:nowrap}
+.trk{display:inline-flex;align-items:center;gap:6px}
+.trk i{width:10px;height:10px;border-radius:3px;flex:none}
+.trks{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:6px;font-size:14px;color:var(--grey)}
+.trc{margin-top:30px}
+.trp{position:relative;height:160px}
+.trg{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
+.trg b{position:absolute;left:0;bottom:2px;font-size:12px;line-height:14px;font-weight:400;font-style:normal;color:var(--grey)}
+.trav{position:absolute;left:0;right:0;border-top:2px dashed var(--tr-old);z-index:1;pointer-events:none}
+.trb{position:absolute;inset:0 0 0 36px;display:flex}
+.trb button{flex:1;min-width:0;border:0;padding:0;background:transparent;border-radius:10px 10px 0 0;display:flex;align-items:flex-end;justify-content:center;gap:2px;cursor:pointer}
+.trb button.on{background:var(--tr-on)}
+.trb i{width:34%;max-width:24px;border-radius:4px 4px 0 0}
+.trb i.one{width:62%;max-width:36px}
+.trm{display:flex;margin:6px 0 0 36px}
+.trm span{flex:1;min-width:0;text-align:center;font-size:14px;line-height:18px;color:var(--grey)}
+.trm .on{font-weight:700;color:var(--ink)}
+.travt{display:flex;align-items:center;gap:8px;margin-top:10px}
+.travt i{width:20px;border-top:2px dashed var(--tr-old);flex:none}
+.trpill{padding:5px 11px;border-radius:14px;background:var(--soft);font-size:15px;font-weight:700;white-space:nowrap}
+.trpill.bad,.trbad{color:var(--tr-bad)}
+.trpill.good,.trgood{color:var(--tr-good)}
+.trsame{color:var(--grey)}
+.card svg.trl{display:block;width:100%;height:auto;aspect-ratio:326/150;margin-top:12px;fill:none;stroke-linejoin:round;stroke-linecap:round;overflow:visible}
+.trx{display:flex;justify-content:space-between;font-size:13px;line-height:18px;color:var(--grey);margin-top:4px}
+.trtext{font-size:15px;line-height:21px;margin-top:8px}
+.trtext.line{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+.trw{display:flex;gap:6px;margin:12px 0 8px}
+.trw>div{flex:1;min-width:0;text-align:center}
+.trw>div>div{height:124px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;font-size:13px;line-height:16px}
+.trw i{width:24px;max-width:80%;border-radius:4px 4px 0 0}
+.trpick{position:relative;display:block;padding:10px 14px}
+.trpick b{font-size:18px;line-height:26px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trpick svg{width:18px;height:18px;flex:none}
+.trpick select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px}
+.trpick:focus-within{box-shadow:0 0 0 2px var(--acc)}
+.trcmp{padding:3px 16px}
+.trcr{padding:13px 0}
+.trcr+.trcr{border-top:1px solid var(--line)}
+.trr{display:flex;align-items:center;gap:10px;margin-top:6px}
+.trr span{flex:1}
+.trr i{display:block;height:12px;border-radius:0 4px 4px 0}
+.trr b{min-width:92px;text-align:right;font-weight:400;font-size:15px;line-height:20px;white-space:nowrap}

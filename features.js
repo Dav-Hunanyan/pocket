@@ -1,4 +1,4 @@
-// Pocket 2.9: repeating payments, budgets per category, trends, search, split a bill, receipt photos, backup nudge.
+// Pocket 2.9: repeating payments, budgets per category, search, split a bill, receipt photos, backup nudge.
 "use strict";
 
 /* ================= repeating payments ================= */
@@ -104,27 +104,6 @@ function sheetBudgetCat() {
     <div class="chips">${free.map(c => `<button class="chip ${BG.cat === c.id ? "on" : ""}" data-a="bgCat" data-v="${c.id}">${esc(catName(c))}</button>`).join("")}</div>
     <label class="field accf"><span class="s">${esc(t("limit"))}</span><input class="amt" id="bgAmt" data-bg="amount" inputmode="decimal" value="${esc(BG.amount)}"></label>
     <button class="primary" data-a="bgSave">${esc(t("save"))}</button>${BG.id ? `<button class="secondary danger" data-a="bgDel">${esc(t("remove"))}</button>` : ""}`;
-}
-
-/* ================= trends ================= */
-function scrTrends() {
-  const now = new Date(), day = now.getDate(), k = curMonth();
-  const pd = new Date(now.getFullYear(), now.getMonth() - 1, 1), pk = ds(pd).slice(0, 7), pdays = new Date(pd.getFullYear(), pd.getMonth() + 1, 0).getDate();
-  const upto = (key, d) => monthTx(key, "exp").filter(x => +x.date.slice(8) <= d);
-  const cur = upto(k, day), prev = upto(pk, Math.min(day, pdays)), a = sum(cur), b = sum(prev);
-  const diff = a - b, pct = b ? Math.round(diff / b * 1000) / 10 : 0;
-  const msg = !b ? "" : Math.abs(pct) < 2 ? t("same_as", { m: monthName(pk) }) : diff < 0 ? t("less_than", { a: fmt(-diff), m: monthName(pk) }) : t("more_than", { a: fmt(diff), m: monthName(pk) });
-  const months = []; for (let i = 5; i >= 0; i--) months.push(ds(new Date(now.getFullYear(), now.getMonth() - i, 1)).slice(0, 7));
-  const vals = months.map(m => [sum(monthTx(m, "inc")), sum(monthTx(m, "exp"))]), max = Math.max(1, ...vals.flat());
-  const bars = months.map((m, i) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0"><div style="height:150px;display:flex;align-items:flex-end;gap:3px"><span style="width:11px;height:${Math.max(2, vals[i][0] / max * 150)}px;border-radius:4px;background:var(--green);opacity:.55"></span><span style="width:11px;height:${Math.max(2, vals[i][1] / max * 150)}px;border-radius:4px;background:var(--acc);opacity:${m === k ? 1 : .5}"></span></div><span class="s" style="${m === k ? "font-weight:700;color:var(--acc-ink)" : ""}">${esc(L().mon_short[+m.slice(5) - 1])}</span></div>`).join("");
-  const byC = (list) => { const o = {}; list.forEach(x => o[x.cat] = (o[x.cat] || 0) + x.amount); return o; };
-  const ca = byC(cur), cb = byC(prev);
-  const changes = [...new Set([...Object.keys(ca), ...Object.keys(cb)])].map(id => [id, (ca[id] || 0) - (cb[id] || 0)]).filter(x => x[1]).sort((p, q) => Math.abs(q[1]) - Math.abs(p[1])).slice(0, 4);
-  return `<div class="body sub">${topBack(t("money"))}<h1 class="h1">${esc(t("trends"))}</h1>
-    <div class="card hero" style="display:flex;flex-direction:column;gap:6px"><span class="over">${esc(t("vs_title", { a: monthName(k), b: monthName(pk) }))}</span><span class="big">${b ? (pct > 0 ? "+" : "") + String(pct).replace(".", ",") + "%" : "—"}</span><span class="s">${esc(msg || t("no_tx", { m: monthName(pk) }))}</span></div>
-    <div class="card"><div style="display:flex;justify-content:space-between;margin-bottom:10px;gap:8px"><span class="t">${esc(t("six_months"))}</span><span class="s"><span style="color:var(--green)">■</span> ${esc(t("legend_inc"))} &nbsp;<span style="color:var(--acc)">■</span> ${esc(t("legend_spent"))}</span></div><div style="display:flex;gap:4px">${bars}</div></div>
-    ${changes.length ? `<div class="label">${esc(t("biggest_changes"))}</div><div class="list">${changes.map(([id, d]) => { const c = catOf(id), was = cb[id] || 0, p = was ? Math.round(d / was * 100) : 100;
-      return `<div class="row">${catIco(c)}<div class="grow"><div class="t clip">${esc(catName(c))}</div><div class="s">${fmt(ca[id] || 0)} · ${esc(t("was", { m: monthName(pk), a: fmt(was) }))}</div></div><span class="tag ${d > 0 ? "late" : "good"}">${d > 0 ? "+" : ""}${p}%</span></div>`; }).join("")}</div>` : ""}</div>`;
 }
 
 /* ================= search ================= */
