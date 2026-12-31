@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.17.0";
+const APP_VERSION = "2.18.0";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -271,7 +271,7 @@ async function boot() {
   }
   start();
 }
-function start() { processRecurring(); qkSeed(); render(); updateRates(); updateCrypto(false); }
+function start() { processRecurring(); qkSeed(); walSnap(); render(); updateRates(); updateCrypto(false); }
 
 /* ---------------- lock screen ---------------- */
 let pinTyped = "", hiddenAt = 0;
@@ -314,7 +314,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) { hiddenAt = Date.now(); flush(); return; }
   if (stale()) return reloadFresh();
   if (KEY && Date.now() - hiddenAt > 60000) chain.then(() => lockScreen());
-  else if (D && Date.now() - hiddenAt > 60000) { processRecurring(); render(); updateCrypto(false); }
+  else if (D && Date.now() - hiddenAt > 60000) { processRecurring(); walSnap(); render(); updateCrypto(false); }
 });
 
 /* ---------------- toast & sheets ---------------- */
@@ -369,7 +369,8 @@ const allCats = () => D.cats.exp.concat(D.cats.inc);
 const catOf = id => allCats().find(c => c.id === id) || D.cats.exp.find(c => c.id === "other");
 const catName = c => c ? (c.name || L().cats[c.key] || STR.en.cats[c.key] || c.key) : "";
 const placeOf = id => D.places.find(p => p.id === id) || D.places.find(p => p.id === "others");
-const monthTx = (k, kind) => D.tx.filter(x => ym(x.date) === k && (!kind || x.kind === kind));
+// Lending, borrowing and paying back only move money: they are in the history but not in spending or income.
+const monthTx = (k, kind) => D.tx.filter(x => ym(x.date) === k && (!kind || (x.kind === kind && !x.debt)));
 const sum = a => a.reduce((s, x) => s + x.amount, 0);
 function usage(kind) { const from = addDays(today(), -90), m = {}; D.tx.forEach(x => { if (x.kind === kind && x.date >= from) m[x.cat] = (m[x.cat] || 0) + 1; }); return m; }
 function sortedCats(kind) { const u = usage(kind), list = D.cats[kind].slice(); return list.map((c, i) => ({ c, i })).sort((a, b) => (FIXED.includes(a.c.id) - FIXED.includes(b.c.id)) || ((u[b.c.id] || 0) - (u[a.c.id] || 0)) || a.i - b.i).map(x => x.c); }
@@ -484,7 +485,7 @@ function scrToday() {
   return `<div class="body" style="gap:14px">
     <div class="top"><span style="font-size:20px;font-weight:700;letter-spacing:-.3px">${esc(L().wd_long[d.getDay()] + ", " + d.getDate() + " " + L().months[d.getMonth()])}</span>
       <button class="round" data-a="go" data-v="settings" aria-label="${esc(t("settings"))}">${svg("gear", 2)}</button></div>
-    ${tipCard()}${backupNudge()}${oneTapCard()}${budgetCard()}
+    ${tipCard()}${depEndCards()}${backupNudge()}${oneTapCard()}${walCard()}${budgetCard()}
     ${gauge(curMonth())}
     ${crTodayCard()}
     ${comingCard()}
@@ -584,7 +585,7 @@ function scrMoney() {
         <div class="end"><div class="t num ${x.kind === "inc" ? "pos" : ""}">${fmt(x.kind === "inc" ? x.amount : -x.amount, true)}</div>${x.orig != null && x.cur !== "AMD" ? `<div class="s num">${esc(fmtCur(x.orig, x.cur))}</div>` : ""}</div></button>`; }).join("")}</div>`;
   }).join("");
   return `<div class="body">
-    <div class="top"><h1 class="h1" style="padding:0">${esc(t("money"))}</h1>
+    <div class="top" style="flex-wrap:wrap;gap:8px"><h1 class="h1" style="padding:0">${esc(t("money"))}</h1>
       <span style="display:flex;gap:8px;align-items:center"><button class="round" data-a="go" data-v="search" aria-label="${esc(t("search"))}" style="width:40px;height:40px">${svg("search", 2)}</button>
       <div style="display:flex;align-items:center;gap:2px;background:var(--card);border-radius:20px;padding:2px">
         <button class="round" style="width:36px;height:36px" data-a="month" data-v="-1" aria-label="Previous month">${svg("back", 2.2)}</button>
@@ -595,6 +596,7 @@ function scrMoney() {
     <div class="tiles two">
       <div class="card" style="padding:16px"><div class="s">${esc(t("income"))}</div><div class="t num pos" style="font-size:20px">${fmt(sum(inc), true)}</div></div>
       <button class="card tile" style="padding:16px;gap:0" data-a="go" data-v="debts"><div class="s">${esc(t("owed_to_you"))}</div><div class="t num" style="font-size:20px">${fmt(owed)}</div></button></div>
+    ${depEndCards()}${walCard()}
     ${savingsCard()}
     <div class="sec" style="margin-top:4px"><h2>${esc(t("money_tools"))}</h2></div>
     <div class="list">${[["recur", "repeat", t("repeating"), t("repeating_sub")], ["budgets", "target", t("budgets"), t("budgets_sub")], ["trends", "trend", t("trends"), t("trends_sub")]].map(([v, ic, n, sub]) => `<button class="row" data-a="go" data-v="${v}"><span class="ico" style="background:var(--acc-soft);color:var(--acc-ink)">${svg(ic)}</span><div class="grow"><div class="t">${esc(n)}</div><div class="s">${esc(sub)}</div></div>${svg("chev", 2)}</button>`).join("")}</div>
@@ -751,7 +753,7 @@ function scrSnaps() {
   }).catch(e => { const el = $("#snaps"); if (el) el.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; }), 0);
   return `<div class="body sub">${topBack(t("settings"))}<h1 class="h1">${esc(t("earlier_versions"))}</h1><div class="hint">${esc(t("versions_hint"))}</div><div id="snaps"><div class="card empty">…</div></div></div>`;
 }
-const ACT_GROUP = k => /_(exp|inc)$/.test(k) || /budget/.test(k) || /_cat$/.test(k) || /^rec_|^split|photo/.test(k) ? "money" : /note|place/.test(k) ? "notes" : /rem/.test(k) ? "rem" : /debt/.test(k) ? "debts" : /sav|^cr_/.test(k) ? "sav" : /habit/.test(k) ? "habits" : "other";
+const ACT_GROUP = k => /_(exp|inc)$/.test(k) || /budget/.test(k) || /_cat$/.test(k) || /^rec_|^wl_|^split|photo/.test(k) ? "money" : /note|place/.test(k) ? "notes" : /rem/.test(k) ? "rem" : /debt/.test(k) ? "debts" : /sav|^cr_|^dep_/.test(k) ? "sav" : /habit/.test(k) ? "habits" : "other";
 const ACT_ICON = { money: "wallet", notes: "notes", rem: "clock", debts: "dollar", sav: "trend", habits: "check", other: "gear" };
 function scrActivity() {
   const f = UI.actFilter || "all";
@@ -804,7 +806,7 @@ function scrMonth(k) {
       <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center">${head}</div>
       <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px">${cells}</div></div>
     ${days.length ? `<div class="label">${esc(t("days"))}</div><div class="list">${days.map(d => {
-      const list = monthTx(k).filter(x => x.date === d), sp = sum(list.filter(x => x.kind === "exp")), ic = sum(list.filter(x => x.kind === "inc"));
+      const list = monthTx(k).filter(x => x.date === d), sp = sum(list.filter(x => x.kind === "exp" && !x.debt)), ic = sum(list.filter(x => x.kind === "inc" && !x.debt));
       const dots = [...new Set(list.map(x => x.cat))].slice(0, 6).map(id => `<span style="width:8px;height:8px;border-radius:4px;background:${catColor(catOf(id))}"></span>`).join("");
       const dd = parseD(d);
       return `<button class="row" data-a="go" data-v="day" data-id="${d}"><div class="grow"><div class="t">${esc(L().wd_long[dd.getDay()] + ", " + shortDay(d))}${d === now ? " · " + esc(t("today")).toLowerCase() : ""}</div>
@@ -814,7 +816,7 @@ function scrMonth(k) {
 }
 function scrDay(d) {
   const list = D.tx.filter(x => x.date === d).sort((a, b) => (a.time || "").localeCompare(b.time || "") || a.at - b.at);
-  const sp = sum(list.filter(x => x.kind === "exp")), ic = sum(list.filter(x => x.kind === "inc"));
+  const sp = sum(list.filter(x => x.kind === "exp" && !x.debt)), ic = sum(list.filter(x => x.kind === "inc" && !x.debt));
   const acts = D.activity.filter(a => ds(new Date(a.at)) === d && !/_(exp|inc)$/.test(a.k));
   const dd = parseD(d);
   return `<div class="body sub">${topBack(L().months[dd.getMonth()])}
@@ -865,7 +867,7 @@ function sectionNow() {
   if (!top) return UI.tab;
   const v = top[0];
   if (["debts", "debt", "place", "note"].includes(v)) return "notes";
-  if (["savings", "coin", "hist", "month", "day", "stmt", "recur", "budgets", "trends", "search"].includes(v)) return "money";
+  if (["savings", "wallet", "coin", "hist", "month", "day", "stmt", "recur", "budgets", "trends", "search"].includes(v)) return "money";
   if (v === "cats") return UI.catSeg === "places" ? "notes" : "money";
   return "today";
 }
@@ -898,7 +900,7 @@ function render() {
   let html;
   if (top) {
     const [v, id] = top;
-    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "recur" ? scrRecur() : v === "budgets" ? scrBudgets() : v === "trends" ? scrTrends() : v === "search" ? scrSearch() : v === "stmt" ? scrStmt() : v === "hist" ? scrHist() : v === "month" ? scrMonth(id) : v === "day" ? scrDay(id) : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "savings" ? scrSavings() : v === "coin" ? scrCoin(id) : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
+    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "recur" ? scrRecur() : v === "budgets" ? scrBudgets() : v === "trends" ? scrTrends() : v === "search" ? scrSearch() : v === "stmt" ? scrStmt() : v === "hist" ? scrHist() : v === "month" ? scrMonth(id) : v === "day" ? scrDay(id) : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "wallet" ? scrWallet() : v === "savings" ? scrSavings() : v === "coin" ? scrCoin(id) : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
   } else {
     html = { today: scrToday, notes: scrNotes, rem: scrRem, money: scrMoney, habits: scrHabits }[UI.tab]() +
       `<button class="fab" data-a="fab" aria-label="${esc(t("add"))}">${svg("plus", 2.4)}</button>` + tabbar();
@@ -941,7 +943,7 @@ function sheetAdd() {
         <span class="over">${esc(q.kind === "exp" ? t("expense") : t("income"))}</span>
         <div style="display:flex;align-items:center;justify-content:center;gap:4px;width:100%"><span style="font-size:36px;font-weight:700;color:var(--faint)">${CURS[q.cur]}</span><input id="qaAmount" class="amount amt" data-q="amount" inputmode="decimal" placeholder="0" value="${esc(q.amount)}" style="width:70%;text-align:left"></div>
         ${curs.length > 1 ? `<div class="chips" style="justify-content:center">${curs.map(c => `<button class="chip ${q.cur === c ? "on" : ""}" style="${q.cur === c ? "" : "background:var(--card)"}" data-a="qaCur" data-v="${c}">${CURS[c]} ${c}</button>`).join("")}</div>` : ""}</div>
-      ${q.cur !== "AMD" ? `<label class="field" style="border:1.5px solid var(--ink);background:var(--card)"><span class="s">${esc(t("paid_in_dram"))}</span><input id="qaAmd" class="amt" data-q="amd" inputmode="decimal" value="${esc(q.amd)}" placeholder="0"><span class="s" style="margin-top:4px">${esc(t("rate_hint", { c: q.cur, r: rate(q.cur) }))}</span></label>` : ""}
+      ${q.cur !== "AMD" ? `<label class="field" style="border:1.5px solid var(--ink);background:var(--card)"><span class="s">${esc(t("paid_in_dram"))}</span><input id="qaAmd" class="amt" data-q="amd" inputmode="decimal" value="${esc(q.amd)}" placeholder="0"><span class="s" style="margin-top:4px">${esc(t("rate_hint", { c: q.cur, r: rate(q.cur) }))}</span></label>${walOn() ? `<div class="hint" id="qaFrom">${esc(qaFrom())}</div>` : ""}` : ""}
       <div class="sec" style="margin:0"><span class="label" style="margin:0;padding:0">${esc(t("most_used"))}</span><button class="act" style="padding:0;font-size:14px" data-a="qaEditCats">${esc(t("edit"))}</button></div>
       <div class="catgrid">${shown.map(c => `<button class="cat ${q.cat === c.id ? "on" : ""}" data-a="qaCat" data-v="${c.id}">${q.cat === c.id ? `<span class="ico" style="background:${catColor(c)};color:#FFF">${svg(c.icon, 1.9)}</span>` : catIco(c)}<span>${esc(catName(c))}</span></button>`).join("")}
         ${shown.length < cats.length ? `<button class="cat" data-a="qaAllCats"><span class="ico">${svg("dots")}</span><span>${esc(t("more"))}</span></button>` : ""}</div>
@@ -981,8 +983,9 @@ function qaSave() {
     const a = amt(q.amount); if (a <= 0) { toast(t("enter_amount")); return; }
     const amd = q.cur === "AMD" ? a : amt(q.amd); if (amd <= 0) { toast(t("enter_amount")); return; }
     const old = q.editId && D.tx.find(x => x.id === q.editId);
-    const x = old || { id: uid(), at: Date.now(), time: q.date === today() ? nowTime() : "" };
+    const x = old || { id: uid(), at: Date.now(), time: q.date === today() ? nowTime() : "" }, walW = walPick(q.kind, q.cur, a, old);
     Object.assign(x, { kind: q.kind, amount: Math.round(amd * 100) / 100, cur: q.cur, orig: q.cur === "AMD" ? null : a, cat: q.cat || (q.kind === "exp" ? "other" : "other_in"), note: q.note.trim(), date: q.date || today() });
+    if (walW) x.w = walW; else delete x.w;
     if (!old) D.tx.push(x);
     if (!old) { UI.month = null; }
     act((old ? "edit_" : "add_") + x.kind, txLine(x) + (x.date !== today() ? " · " + shortDay(x.date) : ""));
@@ -1027,7 +1030,7 @@ function sheetHabit() {
 let DB = null;
 function countRow(on, dir, isMore) {
   const out = (dir === "in") === isMore;
-  return `<div class="row" style="background:var(--soft);border-radius:16px"><div class="grow"><div class="t">${esc(t("count_money"))}</div><div class="s">${esc(t(out ? "count_as_exp" : "count_as_inc"))}</div></div><button class="toggle ${on ? "on" : ""}" data-a="toggleCount" aria-label="${esc(t("count_money"))}"></button></div>`;
+  return `<div class="row" style="background:var(--soft);border-radius:16px"><div class="grow"><div class="t">${esc(t("count_money"))}</div><div class="s">${esc(t(out ? "count_as_exp" : "count_as_inc"))}${dir === "in" && !isMore ? ". " + esc(t("wl_forgive")) : ""}</div></div><button class="toggle ${on ? "on" : ""}" data-a="toggleCount" aria-label="${esc(t("count_money"))}"></button></div>`;
 }
 function sheetDebt() {
   const isNew = !DB.id;
@@ -1096,7 +1099,8 @@ function sheetSaving() {
     <div class="seg">${SGROUPS.map(([g, n]) => `<button class="${SV.g === g ? "on" : ""}" data-a="svGroup" data-v="${g}">${esc(t(n))}</button>`).join("")}</div>
     <label class="field"><span class="s">${esc(t("name"))}</span><input data-s="name" value="${esc(SV.name)}" maxlength="40"></label>
     ${SV.g !== "goal" ? `<label class="field"><span class="s">${esc(t("detail"))}</span><input data-s="detail" value="${esc(SV.detail)}" placeholder="${esc(t("detail_ph"))}" maxlength="50"></label>` : ""}
-    ${fields}<button class="primary" data-a="svSave">${esc(t("save"))}</button>
+    ${fields}${walSavBlock()}<button class="primary" data-a="svSave">${esc(t("save"))}</button>
+    ${SV.id && SV.g === "dep" ? (SV.ends ? `<button class="secondary" data-a="depCal">${svg("bell")} ${esc(t("wl_dep_cal"))}</button>` : "") + (walOn() ? `<button class="secondary" data-a="depEnd" data-id="${SV.id}">${esc(t("wl_dep_close"))}</button>` : "") : ""}
     ${SV.id ? `<button class="secondary danger" data-a="delSaving" data-id="${SV.id}">${esc(t("delete"))}</button>` : ""}`;
 }
 function svAutoAmd() { if (!SV || SV.amdTouched || SV.cur === "AMD") return; const v = amt(SV.orig) * rate(SV.cur); SV.amd = v ? inAmt(Math.round(v)) : ""; const f = $("#svAmd"); if (f) f.value = SV.amd; }
@@ -1292,7 +1296,7 @@ const A = {
     if (a <= 0) { toast(t("enter_amount")); return; }
     if (SV.start && d < SV.start) { toast(t("dep_add_before")); return; }
     if (SV.ends && d >= SV.ends) { toast(t("dep_add_after")); return; }
-    SV.adds = (SV.adds || []).concat([{ date: d, amd: a, at: Date.now() }]).sort((x2, y2) => x2.date.localeCompare(y2.date)); SV.addAmt = ""; SV.addDate = today(); drawSheet();
+    SV.adds = (SV.adds || []).concat([{ date: d, amd: a, at: Date.now(), w: walOn() && SV.wal !== false }]).sort((x2, y2) => x2.date.localeCompare(y2.date)); SV.addAmt = ""; SV.addDate = today(); drawSheet();
   },
   depDel: (el) => { SV.adds.splice(+el.dataset.v, 1); drawSheet(); },
   svCur: (el) => { SV.cur = el.dataset.v; SV.amdTouched = false; svAutoAmd(); drawSheet(); },
@@ -1302,11 +1306,13 @@ const A = {
     const amd = fx && SV.cur !== "AMD" ? amt(SV.amd) : fx ? amt(SV.orig) : amt(SV.amd);
     if (!SV.name.trim() || amd < 0 || (fx && amt(SV.orig) <= 0)) { toast(t("enter_amount")); return; }
     const x = SV.id ? D.savings.find(y => y.id === SV.id) : { id: uid(), at: Date.now() };
+    const walWas = SV.id ? x.amd : 0;
     const depExtra = SV.g === "dep" ? (SV.adds || []).reduce((s2, a) => s2 + a.amd, 0) : 0;
     if (SV.g === "dep" && amt(SV.addAmt) > 0 && !confirm(t("dep_unadded"))) return;
     Object.assign(x, { g: SV.g, name: SV.name.trim(), detail: SV.g === "goal" ? "" : SV.detail.trim(), amd: Math.round(amd + depExtra), cur: fx ? SV.cur : "AMD", orig: fx ? amt(SV.orig) : null, rate: SV.g === "dep" ? num(SV.rate) : null, start: SV.g === "dep" ? SV.start || "" : "", ends: SV.g === "dep" ? SV.ends : "", target: SV.g === "goal" ? amt(SV.target) : null, upd: Date.now() });
     if (x.coin) { for (const k of ["coin", "qty", "buy", "moves", "bdate"]) delete x[k]; }
     if (SV.g === "dep" && SV.adds && SV.adds.length) x.adds = SV.adds.slice().sort((a, b) => a.date.localeCompare(b.date)); else delete x.adds;
+    walAfterSave(x, !SV.id, walWas);
     if (!SV.id) D.savings.push(x); act(SV.id ? "edit_sav" : "add_sav", x.name + " · " + (fx && x.cur !== "AMD" ? fmtCur(x.orig, x.cur) + " ≈ " : "") + fmt(x.amd)); save(); closeSheet(); render();
   },
   delSaving: (el) => { if (!confirm(t("delete_saving"))) return; const sx = D.savings.find(y => y.id === el.dataset.id); if (sx) act("del_sav", sx.name + " · " + fmt(sx.amd)); D.savings = D.savings.filter(y => y.id !== el.dataset.id); if (!D.savings.length) UI.savEdit = false; { const tp = UI.stack[UI.stack.length - 1]; if (tp && tp[0] === "coin" && tp[1] === el.dataset.id) UI.stack.pop(); } save(); closeSheet(); render(); },

@@ -358,7 +358,7 @@ function crSave() {
   const p = CP[c.id] && CP[c.id].usd;
   const usd = q * (p || b || 0);
   Object.assign(x, { g: SV.g === "stock" ? "stock" : "crypto", name: SV.name.trim() || c.name, detail: SV.detail.trim(), coin: { id: c.id, sym: c.sym, name: c.name, col: c.col || null, cg: c.cg || null }, qty: q, buy: b || 0, cur: "USD", orig: Math.round(usd * 100) / 100, amd: Math.round(usd * rate("USD")), rate: null, start: "", ends: "", target: null, upd: Date.now() });
-  if (!SV.id) { x.bdate = SV.bdate || today(); x.moves = [{ at: Date.now(), date: x.bdate, k: "buy", qty: q, price: b || 0 }]; D.savings.push(x); }
+  if (!SV.id) { x.bdate = SV.bdate || today(); x.moves = [{ at: Date.now(), date: x.bdate, k: "buy", qty: q, price: b || 0 }]; D.savings.push(x); walAfterSave(x, true, 0); }
   else if (!x.moves || !x.moves.length || was.coin !== c.id) { x.moves = [{ at: Date.now(), date: x.bdate || today(), k: "buy", qty: q, price: b || 0 }]; if (!x.bdate) x.bdate = today(); }
   else if (was.qty !== q || was.buy !== b) { /* a correction: keep history, note it */ x.moves.push({ at: Date.now(), date: today(), k: "fix", qty: q, price: b || 0 }); }
   act(SV.id ? "edit_sav" : "add_sav", `${x.name} · ${fmtQ(q)} ${c.sym}${b ? " · " + t("cr_at", { p: fmtUsd(b) }) : ""}`);
@@ -378,7 +378,7 @@ function sheetCrMove() {
     <label class="field"><span class="s">${esc(t(buy ? "cr_price_paid" : "cr_price_sold", { s: c.sym }))}</span><input class="dec" data-cm="p" inputmode="decimal" value="${esc(CM.p)}" placeholder="$"></label>
     <label class="field"><span class="s">${esc(t("date"))}</span><input type="date" data-cm="date" value="${esc(CM.date)}" max="${today()}"></label>
     ${buy ? `<div class="hint">${esc(t("cr_avg_hint"))}</div>` : `<div class="hint">${esc(t("cr_sell_hint"))}</div>`}
-    <button class="primary" data-a="crMoveSave">${esc(t("save"))}</button>`;
+    ${walBlock()}<button class="primary" data-a="crMoveSave">${esc(t("save"))}</button>`;
 }
 
 Object.assign(A, {
@@ -427,6 +427,7 @@ Object.assign(A, {
       x.qty = Math.max(0, Math.round(((x.qty || 0) - q) * 1e10) / 1e10);
     }
     x.moves = x.moves || []; x.moves.push({ at: Date.now(), date: CM.date || today(), k: CM.k, qty: q, price: p || 0 });
+    wbCommit(CM.k === "sell" ? "sell" : "buy", x, CM.date);
     const usd = x.qty * ((CP[x.coin.id] && CP[x.coin.id].usd) || x.buy || 0);
     x.orig = Math.round(usd * 100) / 100; x.amd = Math.round(usd * rate("USD")); x.upd = Date.now();
     act(CM.k === "buy" ? "cr_buy" : "cr_sell", `${x.name} · ${fmtQ(q)} ${x.coin.sym}${p ? " · " + t("cr_at", { p: fmtUsd(p) }) : ""}`);

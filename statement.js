@@ -17,7 +17,7 @@ function stmtRange() {
 const longDay = s => { const d = parseD(s); return d.getDate() + " " + L().mon_short[d.getMonth()] + " " + d.getFullYear(); };
 function stmtData() {
   const [a, b] = stmtRange();
-  const list = D.tx.filter(x => x.date >= a && x.date <= b).sort((p, q) => p.date.localeCompare(q.date) || (p.time || "").localeCompare(q.time || "") || p.at - q.at);
+  const list = D.tx.filter(x => x.date >= a && x.date <= b && !x.debt).sort((p, q) => p.date.localeCompare(q.date) || (p.time || "").localeCompare(q.time || "") || p.at - q.at);
   const inc = sum(list.filter(x => x.kind === "inc")), exp = sum(list.filter(x => x.kind === "exp"));
   const by = {}; list.filter(x => x.kind === "exp").forEach(x => by[x.cat] = (by[x.cat] || 0) + x.amount);
   return { a, b, list, inc, exp, by };

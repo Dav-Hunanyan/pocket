@@ -17,6 +17,7 @@ const recAmd = r => r.cur && r.cur !== "AMD" ? Math.round(r.orig * rate(r.cur)) 
 function recToTx(r, date) {
   const amount = recAmd(r);
   const x = { id: uid(), kind: r.kind, amount, cur: r.cur || "AMD", orig: r.cur && r.cur !== "AMD" ? r.orig : null, cat: r.cat, note: r.name, date, time: "", at: Date.now(), rec: r.id };
+  const w = walPick(x.kind, x.cur, x.orig); if (w) x.w = w;
   D.tx.push(x); act("rec_auto", r.name + " · " + fmt(amount) + " · " + shortDay(date)); return x;
 }
 // add every payment that came due and is set to "by itself"
@@ -252,7 +253,7 @@ Object.assign(A, {
     const total = amt(SP.amount); if (total <= 0) { toast(t("enter_amount")); return; } if (!SP.people.length) { toast(t("split_need")); return; }
     const n = SP.people.length + 1, share = Math.round(total / n), note = SP.note.trim();
     D.tx.push({ id: uid(), kind: "exp", amount: share, cur: "AMD", orig: null, cat: SP.cat, note: (note ? note + " · " : "") + t("split_title").toLowerCase(), date: today(), time: nowTime(), at: Date.now() });
-    SP.people.forEach(p => { const x = { id: uid(), dir: "in", name: p, note, date: today(), moves: [{ id: uid(), date: today(), amt: share, note: "", start: true }], done: false, doneAt: null }; recalc(x); D.debts.push(x); });
+    SP.people.forEach(p => { const x = { id: uid(), dir: "in", name: p, note, date: today(), moves: [{ id: uid(), date: today(), amt: share, note: "", start: true }], done: false, doneAt: null }; if (walOn()) debtTx(x, x.moves[0]); recalc(x); D.debts.push(x); });
     act("split", fmt(total) + " · " + [t("you")].concat(SP.people).join(", ")); save(); closeSheet(); UI.month = null; render(); toast(t("saved"));
   },
   addPhoto: () => { const f = $("#rcptFile"); if (f) f.click(); },
