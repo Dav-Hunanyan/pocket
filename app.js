@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.23.0";
+const APP_VERSION = "2.24.0";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -566,33 +566,6 @@ function depInterest(x) {
   return { sofar, total, ended: now >= x.ends };
 }
 const SGROUPS = [["dep", "deposits", "bank"], ["stock", "stocks", "trend"], ["crypto", "crypto", "coin"], ["goal", "goals", "target"]];
-function scrSavings() {
-  const groups = SGROUPS.map(([g, name, icon]) => ({ g, name, icon, items: D.savings.filter(x => x.g === g) })).filter(x => x.items.length);
-  const row = (x, icon) => {
-    if (x.coin) return crRow(x);
-    let main = fmt(x.amd), sub = "", subCls = "", bar = "";
-    if ((x.g === "stock" || x.g === "crypto") && x.cur && x.cur !== "AMD") { main = fmtCur(x.orig, x.cur); sub = fmt(x.amd); }
-    let extra = "";
-    if (x.g === "dep" && x.rate) {
-      const di = depInterest(x);
-      if (di) { sub = t("earned", { a: fmt(di.sofar, true) }); subCls = "pos"; extra = (di.ended ? t("ended") + " · " : "") + t("at_end", { a: fmt(di.total, true) }); }
-      if (x.adds && x.adds.length) extra = t(x.adds.length === 1 ? "dep_topup1" : "dep_topups", { n: x.adds.length, a: fmt(depAdds(x)) }) + (extra ? " · " + extra : "");
-      else { sub = t("per_month", { a: fmt(x.amd * x.rate / 100 / 12, true) }); subCls = "pos"; }
-    }
-    if (x.g === "goal" && x.target) { const p = Math.min(100, Math.round(x.amd / x.target * 100)); sub = x.amd >= x.target ? t("reached") : t("to_go", { a: fmt(x.target - x.amd) }); bar = `<div class="track" style="height:6px;margin-top:6px"><div class="fill" style="width:${p}%;background:${isClassic() ? "var(--ink)" : SAV_COLOR.goal}"></div></div>`; }
-    const detail = x.g === "goal" && x.target ? t("of_target", { p: Math.min(100, Math.round(x.amd / x.target * 100)), a: fmt(x.target) }) : [x.detail, x.g === "dep" && x.rate ? String(x.rate).replace(".", ",") + "%" : "", x.g === "dep" && (x.start || x.ends) ? (x.start ? yDay(x.start) : "…") + " – " + (x.ends ? yDay(x.ends) : "…") : ""].filter(Boolean).join(" · ");
-    return `<div class="row">${UI.savEdit ? `<button class="minus" data-a="delSaving" data-id="${x.id}" aria-label="${esc(t("delete"))}">−</button>` : ""}
-      <button class="grow" data-a="editSaving" data-id="${x.id}" style="display:flex;align-items:center;gap:12px;background:none;border:0;padding:0;text-align:left;cursor:pointer;min-width:0">
-      ${colIco(svg(icon), SAV_COLOR[x.g])}<div class="grow"><div class="t clip">${esc(x.name)}</div>${detail ? `<div class="s ${x.g === "dep" ? "" : "clip"}">${esc(detail)}</div>` : ""}${extra ? `<div class="s clip">${esc(extra)}</div>` : ""}${bar}</div>
-      <div class="end"><div class="t num">${esc(main)}</div>${sub ? `<div class="s num ${subCls}">${esc(sub)}</div>` : ""}</div></button></div>`;
-  };
-  return `<div class="body sub">${topBack(t("money"), D.savings.length ? `<button class="act" data-a="savEdit">${esc(UI.savEdit ? t("done") : t("edit"))}</button>` : "")}
-    <h1 class="h1">${esc(t("savings"))}</h1>
-    ${crOverall()}${groups.map(g => `<div class="sec"><h2 style="font-size:18px">${esc(t(g.name))}</h2>${g.g === "crypto" || g.g === "stock" ? crHeader(g.items) : `<span class="s num" style="font-weight:600">${fmt(g.items.reduce((s, x) => s + x.amd, 0))}</span>`}</div>${g.g === "crypto" || g.g === "stock" ? crSummary(g.items) : ""}<div class="list">${g.items.map(x => row(x, g.icon)).join("")}</div>`).join("")}
-    ${groups.length ? "" : `<div class="card empty">${esc(t("no_savings"))}</div>`}
-    <button class="ghost" data-a="newSaving">${esc(t("add_saving"))}</button>
-    <div class="hint" style="text-align:center">${esc(t("saving_note"))}</div></div>`;
-}
 
 function scrSettings() {
   const s = D.settings, others = Object.keys(CURS).filter(c => c !== "AMD");
@@ -753,7 +726,7 @@ function sectionNow() {
   if (!top) return UI.tab;
   const v = top[0];
   if (["place", "note", "shop"].includes(v)) return "notes";
-  if (["debts", "debt", "savings", "wallet", "coin", "hist", "month", "day", "stmt", "recur", "budgets", "trends", "trcmp", "trcat", "search"].includes(v)) return "money";
+  if (["debts", "debt", "savings", "wallet", "coin", "dep", "sdone", "hist", "month", "day", "stmt", "recur", "budgets", "trends", "trcmp", "trcat", "search"].includes(v)) return "money";
   if (v === "cats") return UI.catSeg === "places" ? "notes" : "money";
   return "today";
 }
@@ -786,7 +759,7 @@ function render() {
   let html;
   if (top) {
     const [v, id] = top;
-    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "recur" ? scrRecur() : v === "budgets" ? scrBudgets() : v === "trends" ? scrTrends() : v === "trcmp" ? scrTrCmp() : v === "trcat" ? scrTrCat(id) : v === "shop" ? scrShop() : v === "search" ? scrSearch() : v === "stmt" ? scrStmt() : v === "hist" ? scrHist() : v === "month" ? scrMonth(id) : v === "day" ? scrDay(id) : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "review" ? scrReview(id) : v === "wallet" ? scrWallet() : v === "savings" ? scrSavings() : v === "coin" ? scrCoin(id) : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
+    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "recur" ? scrRecur() : v === "budgets" ? scrBudgets() : v === "trends" ? scrTrends() : v === "trcmp" ? scrTrCmp() : v === "trcat" ? scrTrCat(id) : v === "shop" ? scrShop() : v === "search" ? scrSearch() : v === "stmt" ? scrStmt() : v === "hist" ? scrHist() : v === "month" ? scrMonth(id) : v === "day" ? scrDay(id) : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "review" ? scrReview(id) : v === "wallet" ? scrWallet() : v === "savings" ? scrSavings() : v === "coin" ? scrCoin(id) : v === "dep" ? scrDep(id) : v === "sdone" ? scrSavDone(id) : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
   } else {
     html = { today: scrToday, notes: scrNotes, rem: scrRem, money: scrMoney, habits: scrHabits }[UI.tab]() +
       `<button class="fab" data-a="fab" aria-label="${esc(t("add"))}">${svg("plus", 2.4)}</button>` + tabbar();
@@ -972,7 +945,7 @@ function sheetSaving() {
       <div class="tiles two"><label class="field"><span class="s">${esc(t("started"))}</span><input type="date" data-s="start" value="${esc(SV.start)}"></label>
       <label class="field"><span class="s">${esc(t("ends"))}</span><input type="date" data-s="ends" value="${esc(SV.ends)}"></label></div>
       <div class="label" style="margin:4px 0 0">${esc(t("dep_added_later"))}</div>
-      ${adds.length ? `<div class="list" style="background:var(--bg)">${adds.map((a, i) => `<div class="row"><div class="grow"><div class="t num">+${esc(fmt(a.amd))}</div><div class="s">${esc(yDay(a.date))}</div></div><button class="minus" data-a="depDel" data-v="${i}" aria-label="${esc(t("delete"))}">−</button></div>`).join("")}
+      ${adds.length ? `<div class="list" style="background:var(--bg)">${adds.map((a, i) => `<div class="row"><div class="grow"><div class="t num">${esc(fmt(a.amd, true))}</div><div class="s">${esc(yDay(a.date))}</div></div><button class="minus" data-a="depDel" data-v="${i}" aria-label="${esc(t("delete"))}">−</button></div>`).join("")}
         <div class="row"><div class="grow s">${esc(t("dep_total_now"))}</div><span class="t num">${esc(fmt(amt(SV.amd) + addSum))}</span></div></div>` : ""}
       <div style="display:flex;gap:8px;align-items:stretch"><label class="field" style="flex:1.3;min-width:0"><span class="s">${esc(t("dep_add_amt"))}</span><input class="amt" data-s="addAmt" inputmode="decimal" value="${esc(SV.addAmt || "")}" placeholder="0"></label>
       <label class="field" style="flex:1;min-width:0"><span class="s">${esc(t("date"))}</span><input type="date" data-s="addDate" value="${esc(SV.addDate || today())}" max="${today()}"></label></div>
@@ -1203,7 +1176,7 @@ const A = {
     walAfterSave(x, !SV.id, walWas);
     if (!SV.id) D.savings.push(x); act(SV.id ? "edit_sav" : "add_sav", x.name + " · " + (fx && x.cur !== "AMD" ? fmtCur(x.orig, x.cur) + " ≈ " : "") + fmt(x.amd)); save(); closeSheet(); render();
   },
-  delSaving: (el) => { if (!confirm(t("delete_saving"))) return; const sx = D.savings.find(y => y.id === el.dataset.id); if (sx) act("del_sav", sx.name + " · " + fmt(sx.amd)); D.savings = D.savings.filter(y => y.id !== el.dataset.id); if (!D.savings.length) UI.savEdit = false; { const tp = UI.stack[UI.stack.length - 1]; if (tp && tp[0] === "coin" && tp[1] === el.dataset.id) UI.stack.pop(); } save(); closeSheet(); render(); },
+  delSaving: (el) => { if (!confirm(t("delete_saving"))) return; const sx = D.savings.find(y => y.id === el.dataset.id); if (sx) act("del_sav", sx.name + " · " + fmt(sx.amd)); D.savings = D.savings.filter(y => y.id !== el.dataset.id); if (!D.savings.length) UI.savEdit = false; { const tp = UI.stack[UI.stack.length - 1]; if (tp && (tp[0] === "coin" || tp[0] === "dep") && tp[1] === el.dataset.id) UI.stack.pop(); } save(); closeSheet(); render(); },
   // settings
   style: (el) => { D.settings.style = el.dataset.v; try { localStorage.setItem("pocket.style", el.dataset.v); } catch (e) { } save(); render(); },
   theme: (el) => { D.settings.theme = el.dataset.v; try { localStorage.setItem("pocket.theme", el.dataset.v); } catch (e) { } save(); render(); },

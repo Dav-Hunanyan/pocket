@@ -16,12 +16,12 @@ const actD = a => hid() && /_inc$|debt|sav|^wl_|^dep_|^cr_/.test(a.k) ? a.d.repl
 IC.eye = "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z";
 IC.eyeoff = IC.eye + "M4 4l16 16";
 const eyeBtn = () => D.settings.hide === false ? "" : `<button class="round" data-a="eye" aria-pressed="${!hid()}" aria-label="${esc(t(hid() ? "hd_show" : "hd_hide"))}" >${svg(hid() ? "eyeoff" : "eye", 2)}</button>`;
-const EYE_VIEWS = ["wallet", "savings", "coin", "debts", "debt", "review", "hist", "month", "day", "stmt", "recur", "search", "trends", "trcmp", "trcat", "budgets"];
+const EYE_VIEWS = ["wallet", "savings", "coin", "dep", "sdone", "debts", "debt", "review", "hist", "month", "day", "stmt", "recur", "search", "trends", "trcmp", "trcat", "budgets"];
 
 // whole parts that are private: every amount drawn inside them becomes dots
 const hideIn = f => (...a) => { const was = MASK; MASK = hid(); try { return f(...a); } finally { MASK = was; } };
 scrWallet = hideIn(scrWallet); walCard = hideIn(walCard); depEndCards = hideIn(depEndCards);
-savingsCard = hideIn(savingsCard); scrSavings = hideIn(scrSavings); scrCoin = hideIn(scrCoin); crTodayCard = hideIn(crTodayCard);
+savingsCard = hideIn(savingsCard); scrSavings = hideIn(scrSavings); scrCoin = hideIn(scrCoin); scrDep = hideIn(scrDep); scrSavDone = hideIn(scrSavDone); crTodayCard = hideIn(crTodayCard);
 scrDebts = hideIn(scrDebts); scrDebt = hideIn(scrDebt);
 // 2.21: totals of a month or a category too. Single expenses, day sums and one-tap prices stay visible.
 freeCard = hideIn(freeCard); moneyCard = hideIn(moneyCard); walRow = hideIn(walRow); noticeCard = hideIn(noticeCard); scrBudgets = hideIn(scrBudgets);

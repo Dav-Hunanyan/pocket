@@ -105,7 +105,7 @@ function scrWallet() {
     <div class="sec"><h2>${esc(t("wl_where"))}</h2></div>
     <div class="list">${row("cash", "wallet", "#16A34A", t("wl_cash"), 'data-a="walSet"')}${row("dep", "bank", SAV_COLOR.dep, t("deposits"), sav)}${row("stock", "trend", SAV_COLOR.stock, t("stocks"), sav)}${row("crypto", "coin", SAV_COLOR.crypto, t("crypto"), sav)}${row("goal", "target", SAV_COLOR.goal, t("goals"), sav)}${row("inn", "down", "#2563EB", t("owed_to_you"), deb)}${row("out", "up", "#DC2626", t("you_owe"), deb)}</div>
     <div class="sec"><h2>${esc(t("wl_by_month"))}</h2></div>${walChart(tt.all)}
-    ${log.length ? `<div class="sec"><h2>${esc(t("wl_changes"))}</h2></div><div class="list">${log.map(m => { const off = m.k !== "fix" && !walCounts(m.date, m.at); const own = m.k === "add" || m.k === "take"; return `<div class="row" ${own ? `data-a="waDel" data-id="${esc(m.id)}" role="button" tabindex="0" style="cursor:pointer"` : ""}><div class="grow"><div class="t clip">${esc(t("wl_k_" + m.k))}${m.note ? " · " + esc(m.note) : ""}</div><div class="s">${esc(dayLabel(m.date))}${off ? " · " + esc(t(m.date > today() ? "wl_not_yet" : "wl_before")) : ""}</div></div><span class="t num ${off ? "faint" : m.amt > 0 ? "pos" : ""}">${esc(walFmt(m.amt, m.cur, true))}</span></div>`; }).join("")}</div>` : ""}
+    ${log.length ? `<div class="sec"><h2>${esc(t("wl_changes"))}</h2></div><div class="list">${log.map(m => { const off = m.k !== "fix" && !walCounts(m.date, m.at); const own = m.k === "add" || m.k === "take"; return `<div class="row" ${own ? `data-a="waDel" data-id="${esc(m.id)}" role="button" tabindex="0" style="cursor:pointer"` : ""}><div class="grow"><div class="t clip">${esc(t(m.k === "depadd" && m.amt > 0 ? "wl_k_depout" : "wl_k_" + m.k))}${m.note ? " · " + esc(m.note) : ""}</div><div class="s">${esc(dayLabel(m.date))}${off ? " · " + esc(t(m.date > today() ? "wl_not_yet" : "wl_before")) : ""}</div></div><span class="t num ${off ? "faint" : m.amt > 0 ? "pos" : ""}">${esc(walFmt(m.amt, m.cur, true))}</span></div>`; }).join("")}</div>` : ""}
     <div class="hint">${esc(t("wl_since", { d: yDay(D.wallet.day) }))}</div></div>`;
 }
 
@@ -202,7 +202,7 @@ function sheetWalDel() {
 }
 function walRemove(x, key) {
   act(key || "del_sav", x.name + " · " + fmt(x.amd)); D.savings = D.savings.filter(y => y !== x); if (!D.savings.length) UI.savEdit = false;
-  const tp = UI.stack[UI.stack.length - 1]; if (tp && tp[0] === "coin" && tp[1] === x.id) UI.stack.pop();
+  const tp = UI.stack[UI.stack.length - 1]; if (tp && (tp[0] === "coin" || tp[0] === "dep") && tp[1] === x.id) UI.stack.pop();
 }
 
 /* ---------- a deposit ended ---------- */
@@ -264,17 +264,17 @@ Object.assign(A, {
     const x = wdOne(); if (x.g === "dep") return depEndOpen(x);
     const l = crLive(x); wbReset("in"); WB.src = l ? ["USD", l.usd != null ? l.usd : l.cost] : x.cur && x.cur !== "AMD" ? [x.cur, x.orig] : ["AMD", x.amd]; WD.back = true; drawSheet();
   },
-  wdBack: () => { const x = wdOne(); wbCommit(x.g === "goal" ? "goal" : "sell", x); walRemove(x); wdDone(); },
+  wdBack: () => { const x = wdOne(), c = wbCur(), a = amt(wbAmount()); savArchive(x, c && a > 0 ? walConv(a, c, x.coin ? "USD" : "AMD") : null); wbCommit(x.g === "goal" ? "goal" : "sell", x); walRemove(x); wdDone(); },
   depEnd: el => { const x = D.savings.find(y => y.id === el.dataset.id); if (x) depEndOpen(x); },
   weLater: () => { const x = D.savings.find(y => y.id === WE.id); x.snooze = today(); save(); closeSheet(); render(); },
   weExt: () => { const x = D.savings.find(y => y.id === WE.id), n = x.start && x.ends > x.start ? daysBetween(x.start, x.ends) : 365; let e = addDays(x.ends, n); if (e <= today()) e = addDays(today(), n); WE.ext = e; drawSheet(); },
-  weExtSave: () => { const x = D.savings.find(y => y.id === WE.id); if (!WE.ext || WE.ext <= today()) { toast(t("wl_new_end")); return; } x.ends = WE.ext; delete x.snooze; act("dep_ext", x.name + " · " + yDay(x.ends)); save(); closeSheet(); render(); toast(t("saved")); },
+  weExtSave: () => { const x = D.savings.find(y => y.id === WE.id); if (!WE.ext || WE.ext <= today()) { toast(t("wl_new_end")); return; } (x.log = x.log || []).push({ d: today(), at: Date.now(), to: WE.ext, was: x.ends }); x.ends = WE.ext; delete x.snooze; act("dep_ext", x.name + " · " + yDay(x.ends)); save(); closeSheet(); render(); toast(t("saved")); },
   weAdd: () => {
     const x = D.savings.find(y => y.id === WE.id), a = amt(WE.amount); if (a <= 0) { toast(t("enter_amount")); return; }
     walMove("depend", "AMD", Math.min(a, x.amd), { ref: x.id, note: x.name });
     const int = r2(a - x.amd); // only the interest is income, the rest was already yours
     if (int > 0) { const y = { id: uid(), at: Date.now(), time: nowTime(), kind: "inc", amount: int, cur: "AMD", orig: null, cat: "other_in", note: t("wl_interest") + " · " + x.name, date: today() }; D.tx.push(y); act("add_inc", txLine(y)); }
-    walRemove(x, "dep_end"); save(); closeSheet(); render(); toast(t("saved"));
+    savArchive(x, a); walRemove(x, "dep_end"); save(); closeSheet(); render(); toast(t("saved"));
   },
   depCal: () => { const x = D.savings.find(y => y.id === SV.id); if (x && x.ends) ics({ id: x.id, text: t("wl_dep_ended") + " · " + x.name, date: x.ends, time: "10:00", rep: "none" }); }
 });

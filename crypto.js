@@ -211,32 +211,6 @@ function crRow(x) {
 }
 
 /* ---------- one coin ---------- */
-function scrCoin(id) {
-  const x = D.savings.find(y => y.id === id);
-  if (!x || !x.coin) return `<div class="body sub">${topBack(t("savings"))}<div class="card empty">${esc(t("cr_gone"))}</div></div>`;
-  const c = x.coin, l = crLive(x), up = l.pl == null || l.pl >= 0;
-  const moves = (x.moves || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.at - a.at);
-  const ago = l.at ? Math.max(0, Math.round((Date.now() - l.at) / 60000)) : null;
-  return `<div class="body sub">${topBack(t("savings"), `<button class="act" data-a="editSaving" data-id="${x.id}">${esc(t("edit"))}</button>`)}
-    <h1 class="h1">${esc(x.name || c.name)}</h1>
-    <div class="card" style="display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:22px 16px">
-      ${crBadge(c, 56)}
-      <div class="num" style="font-size:36px;font-weight:700;letter-spacing:-.5px">${esc(l.usd != null ? fmtUsd(l.usd) : fmtUsd(l.cost))}</div>
-      <div class="s num">${l.amd != null ? "≈ " + esc(fmt(l.amd)) : esc(t("cr_no_price_yet"))}</div>
-      ${l.pl != null && x.buy ? `<span class="tag ${up ? "crup" : "crdn"}">${up ? "▲" : "▼"} ${esc(fmtUsd(l.pl, true))} · ${esc(fmtPct(l.pct))} ${esc(up ? t("cr_profit") : t("cr_loss"))}</span>` : ""}
-    </div>
-    <div class="list">
-      <div class="row"><div class="grow s">${esc(t("cr_you_have"))}</div><span class="t num">${esc(fmtQ(x.qty))} ${esc(c.sym)}</span></div>
-      <div class="row"><div class="grow s">${esc(t("cr_avg_buy"))}</div><div class="end"><div class="t num">${esc(x.buy ? fmtUsd(x.buy) : "—")}</div>${x.buy ? `<div class="s num">${esc(t("cr_cost", { a: fmtUsd(l.cost) }))}${x.bdate ? " · " + esc(yDay(x.bdate)) : ""}</div>` : ""}</div></div>
-      <div class="row"><div class="grow s">${esc(t("cr_price_now"))}</div><div class="end"><div class="t num">${esc(l.price ? fmtUsd(l.price) : "—")}</div>${l.ch != null && isFinite(l.ch) ? `<div class="s num ${l.ch >= 0 ? "pos" : "neg"}" style="font-weight:600">${esc(t("cr_today_val", { a: fmtUsd(crDay(x).usd, true), p: fmtPct(l.ch) }))}</div>` : ""}</div></div>
-      <button class="row" data-a="crRefresh" style="width:100%;background:none;border:0;text-align:left;cursor:pointer"><div class="grow s">${esc(t("cr_updated"))}</div><span class="t acclink" style="display:flex;gap:6px;align-items:center"><span class="${CR_BUSY ? "spin" : ""}" style="display:inline-flex;width:16px;height:16px">${svg("refresh", 2.2)}</span>${esc(CR_BUSY ? t("cr_updating") : ago == null ? t("cr_tap_update") : ago < 1 ? t("cr_just_now") : t("cr_min_ago", { n: ago }))}</span></button>
-    </div>
-    <div style="display:flex;gap:10px"><button class="ghost grow" style="margin:0" data-a="crMove" data-v="buy" data-id="${x.id}">+ ${esc(t("cr_bought_more"))}</button><button class="ghost grow" style="margin:0" data-a="crMove" data-v="sell" data-id="${x.id}" ${x.qty > 0 ? "" : "disabled"}>− ${esc(t("cr_sold_some"))}</button></div>
-    <div class="hint">${esc(t("cr_avg_hint"))}</div>
-    ${isStk(c) && CP[c.id] && CP[c.id].src === "x" ? `<div class="hint" style="margin-top:-4px">${esc(t("st_token_note", { s: c.sym }))}</div>` : ""}
-    ${moves.length ? `<div class="label">${esc(t("history"))}</div><div class="list">${moves.map(m => `<div class="row"><div class="grow"><div class="t">${esc(t(m.k === "sell" ? "cr_sold_n" : m.k === "fix" ? "cr_fixed_n" : "cr_bought_n", { q: fmtQ(m.qty), s: c.sym }))}</div><div class="s">${esc((m.date ? yDay(m.date) + " · " : "") + (m.price ? t("cr_at", { p: fmtUsd(m.price) }) : ""))}</div></div><span class="t num">${m.price && m.k !== "fix" ? esc(fmtUsd(m.qty * m.price)) : ""}</span></div>`).join("")}</div>` : ""}
-  </div>`;
-}
 
 /* ---------- sheet: picking a coin ---------- */
 const CS = { q: "", res: null, tm: null, busy: false };
