@@ -63,7 +63,13 @@ function walMonthDiff(total) {
 function walCard() {
   if (!walOn()) return `<button class="list row" data-a="walSet" style="border-radius:24px;border:0;width:100%;text-align:left"><span class="ico" style="background:var(--acc-soft);color:var(--acc-ink)">${svg("wallet")}</span><div class="grow"><div class="t">${esc(t("wl_ask"))}</div><div class="s">${esc(t("wl_ask_sub"))}</div></div>${svg("chev", 2)}</button>`;
   const b = walBal(), rest = Object.keys(b).filter(c => c !== "AMD" && b[c]);
-  return `<button class="card hero walcard" data-a="go" data-v="wallet"><span class="grow"><span class="s">${esc(t("wl_cash"))}</span><b class="num">${esc(walFmt(b.AMD || 0, "AMD"))}</b>${rest.length ? `<span class="s num">${esc(rest.map(c => walFmt(b[c], c, true)).join("  "))}</span>` : ""}</span>${svg("chev", 2.4)}</button>`;
+  return `<button class="card hero walcard" data-a="go" data-v="wallet"><span class="grow"><span class="s">${esc(t("wl_cash"))}</span><b class="num">${esc(walFmt(b.AMD || 0, "AMD"))}</b>${rest.length ? `<span class="s num">${esc(rest.map(c => walFmt(b[c], c, true)).join("  "))}</span>` : ""}<span class="walall">${esc(t("wl_all"))} <strong class="num">${fmt(walTotal())}</strong></span></span>${svg("chev", 2.4)}</button>`;
+}
+// Today: the same amount in one quiet line
+function walRow() {
+  if (!walOn()) return walCard();
+  const b = walBal(), rest = Object.keys(b).filter(c => c !== "AMD" && b[c]);
+  return `<button class="list row walrow" data-a="go" data-v="wallet"><span class="grow t">${esc(t("wl_cash"))}</span><span class="end"><b class="num">${esc(walFmt(b.AMD || 0, "AMD"))}</b>${rest.length ? `<span class="s num">${esc(rest.map(c => walFmt(b[c], c, true)).join("  "))}</span>` : ""}</span>${svg("chev", 2)}</button>`;
 }
 const walDue = () => walOn() ? D.savings.filter(x => x.g === "dep" && x.ends && x.ends <= today() && x.snooze !== today()) : [];
 const depFull = x => { const di = depInterest(x); return Math.round((x.amd || 0) + (di ? di.total : 0)); };

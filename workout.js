@@ -41,7 +41,7 @@ function wkSaved(h) { try { const w = JSON.parse(localStorage.getItem(WK_KEY) ||
 const wkGoText = h => t(wkSaved(h) ? "wk_continue" : "wk_start");
 function workRows() {
   const hs = D.habits.filter(workOf); if (!hs.length) return "";
-  return `<div class="list">${hs.map(h => { const on = !!h.log[today()], col = habitColor(h); return `<div class="row"><span class="ico" style="background:${tint(col, .13)};color:${col}">${svg(h.icon || "sport", 2)}</span><div class="grow"><div class="t clip">${esc(h.name)}</div><div class="s clip">${esc(on ? t("wk_done_today") : habitSub(h) || t("wk_n_ex", { n: h.work.ex.length }))}</div></div>${on ? `<button class="htick on" data-a="habitTick" data-id="${esc(h.id)}" aria-label="${esc(h.name)}" style="width:40px;height:40px;background:${col};border-color:${col};color:#FFF;flex:none">${svg("check", 3)}</button>` : `<button class="wkgo" data-a="wkStart" data-id="${esc(h.id)}">${esc(wkGoText(h))}</button>`}</div>`; }).join("")}</div>`;
+  return `${hs.map(h => { const on = !!h.log[today()], col = habitColor(h); return `<div class="row"><span class="ico" style="background:${tint(col, .13)};color:${col}">${svg(h.icon || "sport", 2)}</span><div class="grow"><div class="t clip">${esc(h.name)}</div><div class="s clip">${esc(on ? t("wk_done_today") : habitSub(h) || t("wk_n_ex", { n: h.work.ex.length }))}</div></div>${on ? `<button class="htick on" data-a="habitTick" data-id="${esc(h.id)}" aria-label="${esc(h.name)}" style="width:40px;height:40px;background:${col};border-color:${col};color:#FFF;flex:none">${svg("check", 3)}</button>` : `<button class="wkgo" data-a="wkStart" data-id="${esc(h.id)}">${esc(wkGoText(h))}</button>`}</div>`; }).join("")}`;
 }
 const workBtn = h => workOf(h) ? `<button class="wkgo wide" data-a="wkStart" data-id="${esc(h.id)}">${esc(h.log[today()] ? t("wk_again") : wkGoText(h))} · ${esc(t("wk_n_ex", { n: h.work.ex.length }))}</button>` : "";
 
@@ -171,10 +171,6 @@ function revData(k) {
     total: e ? e.t : null, grew: e ? e.t - (w[p] ? w[p].t : e.f) : null };
 }
 const revHas = k => D.tx.some(x => ym(x.date) === k && !x.debt) || D.habits.some(h => Object.keys(h.log).some(d => ym(d) === k));
-function reviewCard() {
-  const k = prevMonth(curMonth()); if (D.settings.revSeen === k || !revHas(k)) return "";
-  return `<div class="card" style="display:flex;align-items:center;gap:12px;padding:14px 14px 14px 16px">${colIco(svg("bars", 2), "#C2410C")}<div class="grow"><div class="t">${esc(t("rv_ready", { m: mName(k) }))}</div><div class="s">${esc(t("rv_ready_sub"))}</div></div><button class="chip" data-a="revOpen" data-id="${k}" style="background:#C2410C;color:#FFF;height:44px;border-radius:22px;flex:none">${esc(t("rv_open"))}</button></div>`;
-}
 function scrReview(k) {
   const r = revData(k), cmp = (a, b) => !r.had ? "" : Math.abs(a - b) < 1 ? t("rv_same", { m: mName(r.p) }) : t(a < b ? "rv_less" : "rv_more", { a: fmt(Math.abs(a - b)), m: mName(r.p) });
   const tile = (l, v, s, cls) => `<div class="card" style="padding:14px 16px"><div class="s">${esc(l)}</div><div class="t num ${cls || ""}" style="font-size:20px;line-height:28px">${esc(v)}</div>${s ? `<div class="s">${esc(s)}</div>` : ""}</div>`;

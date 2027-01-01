@@ -1,6 +1,6 @@
 // Pocket: notes, reminders, money, savings and habits. Everything is saved only on this phone.
 "use strict";
-const APP_VERSION = "2.22.0";
+const APP_VERSION = "2.23.0";
 const SCHEMA = 3; // raise when the saved data changes shape, and add a step to MIGRATIONS
 const K_PLAIN = "pocket.data", K_ENC = "pocket.enc", K_V1 = "pocket.v1";
 const CURS = { AMD: "֏", USD: "$", EUR: "€", RUB: "₽", GBP: "£", GEL: "₾", CNY: "¥" };
@@ -349,14 +349,13 @@ function placeColor(p) { if (isClassic()) return "var(--ink)"; if (p && p.key &&
 const HABIT_ICONS = ["book", "sport", "drop", "walk", "heart", "bulb", "music", "moon", "sun", "edu", "coin", "star"];
 const HABIT_COLORS = ["#2563EB", "#EA580C", "#0891B2", "#16A34A", "#7C3AED", "#DB2777", "#CA8A04", "#0D9488"];
 const habitColor = (h, i) => isClassic() ? "var(--ink)" : h.color || HABIT_COLORS[(i == null ? D.habits.indexOf(h) : i) % HABIT_COLORS.length];
-const PLACE_EMOJI = { debts: "💸", personal: "🙂", shopping: "🛒", ideas: "💡", work: "💼", others: "📎" };
-const EMOJIS = ["📝", "⭐", "❤️", "🏠", "🚗", "✈️", "🎁", "📚", "🎵", "🎬", "🐾", "👶", "💊", "🏋️", "🍳", "☕", "🌱", "💻", "📷", "🎮", "⚽", "🧾", "🔑", "📌"];
-const placeEmoji = p => p.emoji || PLACE_EMOJI[p.key] || "📝";
+// places use line icons like the rest of the app; an emoji stays only where you picked one yourself
+const placeMark = p => p.emoji && !isClassic() ? p.emoji : svg(p.id === "shopping" ? "bag" : p.id === "others" ? "clip" : p.icon, 1.9);
 // a note place: emoji in a soft circle (colourful) or the line icon (black & white)
 function placeIco(p, size) {
   size = size || 44;
-  if (isClassic()) return `<span class="ico" style="width:${size}px;height:${size}px;border-radius:${size / 2}px">${svg(p.icon)}</span>`;
-  return `<span class="emo" style="width:${size}px;height:${size}px;border-radius:${size / 2}px;font-size:${Math.round(size * 0.5)}px;background:${tint(placeColor(p), 0.14)}">${placeEmoji(p)}</span>`;
+  if (!p.emoji || isClassic()) return `<span class="ico" style="width:${size}px;height:${size}px;border-radius:${size / 2}px${isClassic() ? "" : `;background:${tint(placeColor(p), 0.14)};color:${placeColor(p)}`}">${placeMark(p)}</span>`;
+  return `<span class="emo" style="width:${size}px;height:${size}px;border-radius:${size / 2}px;font-size:${Math.round(size * 0.5)}px;background:${tint(placeColor(p), 0.14)}">${p.emoji}</span>`;
 }
 // a soft coloured circle with an icon or a letter inside (plain grey in black & white)
 const colIco = (inner, col) => isClassic() ? `<span class="ico">${inner}</span>` : `<span class="ico" style="background:${tint(col, 0.13)};color:${col}">${inner}</span>`;
@@ -377,31 +376,12 @@ function sortedCats(kind) { const u = usage(kind), list = D.cats[kind].slice(); 
 const curMonth = () => ym(today());
 function daysLeftIn(k) { if (k !== curMonth()) return 0; const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - d.getDate() + 1; }
 
-function moneyCard(k, onToday) {
-  const spent = sum(monthTx(k, "exp")), budget = D.settings.budgets[k];
-  const wrap = onToday ? `data-a="tab" data-v="money"` : "";
-  if (budget) {
-    const left = budget - spent, pct = Math.min(100, spent / budget * 100), dl = daysLeftIn(k);
-    const sub = left < 0 ? `<span class="neg">${esc(t("over_by", { a: fmt(-left) }))}</span>` :
-      esc(t("spent_of", { a: fmt(spent), b: fmt(budget) })) + (dl ? " · " + esc(t("per_day", { a: fmt(left / dl) })) : "");
-    return `<div class="card" ${wrap} style="display:flex;flex-direction:column;gap:12px${onToday ? ";cursor:pointer" : ""}">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="over">${esc(t("left_in", { m: monthName(k) }))}</span>
-      ${onToday ? `<span class="s">${dl ? esc(dl === 1 ? t("day_left") : t("days_left", { n: dl })) : ""}</span>` : `<button class="act" style="padding:0;font-size:14px" data-a="budget">${esc(t("edit_budget"))}</button>`}</div>
-      <span class="big ${left < 0 ? "neg" : ""}">${fmt(left)}</span>
-      <div class="track"><div class="fill ${left < 0 ? "over" : ""}" style="width:${pct}%"></div></div>
-      <span class="s">${sub}</span></div>`;
-  }
-  return `<div class="card" ${wrap} style="display:flex;flex-direction:column;gap:8px${onToday ? ";cursor:pointer" : ""}">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="over">${esc(t("spent_in", { m: monthName(k) }))}</span>
-    <button class="act" style="padding:0;font-size:14px" data-a="budget">${esc(t("set_budget"))}</button></div>
-    <span class="big">${fmt(spent)}</span><span class="s">${esc(t("no_budget_hint"))}</span></div>`;
-}
 
 /* ---------------- shared bits ---------------- */
 function topBack(label, right) { const top = UI.stack[UI.stack.length - 1]; if (top && EYE_VIEWS.includes(top[0]) && eyeBtn()) right = `<span style="display:flex;gap:12px;align-items:center">${eyeBtn()}${right || ""}</span>`; return `<div class="top"><button class="back" data-a="pop">${svg("back", 2.2)}${esc(label)}</button>${right || "<span></span>"}</div>`; }
 function tabbar() {
   const tabs = [["today", "home", t("today")], ["notes", "notes", t("notes")], ["rem", "clock", t("reminders_tab")], ["money", "wallet", t("money")], ["habits", "check", t("habits")]];
-  return `<nav class="tabbar">${tabs.map(([id, ic, name]) => `<button class="tab ${UI.tab === id ? "on" : ""}" data-a="tab" data-v="${id}" aria-label="${esc(name)}">${svg(ic)}${esc(name)}</button>`).join("")}</nav>`;
+  return `<nav class="tabbar">${tabs.map(([id, ic, name]) => `<button class="tab ${UI.tab === id ? "on" : ""}" data-a="tab" data-v="${id}" aria-label="${esc(name)}"${UI.tab === id ? ' aria-current="page"' : ""}>${svg(ic, 1.9)}${UI.tab === id ? `<span>${esc(name)}</span>` : ""}</button>`).join("")}</nav>`;
 }
 function remDueLabel(r) {
   if (!r.date) return "";
@@ -439,7 +419,7 @@ function noteTile(n) {
       (n.items.length ? `<div class="track" style="height:5px;margin-top:2px"><div class="fill" style="width:${done / n.items.length * 100}%;background:var(--acc)"></div></div><span class="s">${esc(noteMeta(n))}</span>` : "")
     : `<div class="s" style="display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.45">${esc(n.body)}</div>`;
   return `<button class="tile pinned" data-a="openNote" data-id="${n.id}" style="gap:8px">
-    <span style="display:flex;justify-content:space-between;gap:6px;width:100%"><span class="t clip">${esc(n.title || t("untitled"))}</span><span>${isClassic() ? "" : placeEmoji(p)}</span></span>${body}</button>`;
+    <span style="display:flex;justify-content:space-between;gap:6px;width:100%"><span class="t clip">${esc(n.title || t("untitled"))}</span><span class="pmk" style="color:${col}">${placeMark(p)}</span></span>${body}</button>`;
 }
 
 /* ---------------- habits math ---------------- */
@@ -449,55 +429,6 @@ function streak(h) { let d = today(); if (!h.log[d]) d = addDays(d, -1); let n =
 function habitSub(h) { if (h.per >= 7) { const s = streak(h); return s ? t("streak", { n: s }) : (h.log[today()] ? "" : t("due_today")); } return t("this_week", { a: habitWeek(h), b: h.per }); }
 
 /* ================= screens ================= */
-function gauge(k) {
-  const exp = monthTx(k, "exp"), total = sum(exp), budget = D.settings.budgets[k], N = 48;
-  const by = {}; exp.forEach(x => by[x.cat] = (by[x.cat] || 0) + x.amount);
-  const cats = Object.keys(by).sort((a, b) => by[b] - by[a]);
-  const bounds = []; let acc = 0; cats.forEach(id => { acc += by[id]; bounds.push([acc / (total || 1), catColor(catOf(id))]); });
-  const filled = !total ? 0 : budget ? Math.min(N, Math.round(N * total / budget)) : N;
-  let ticks = "";
-  for (let i = 0; i < N; i++) {
-    const a = -130 + 260 * i / (N - 1);
-    let col = "var(--trk2)";
-    if (i < filled) { const f = (i + 0.5) / filled; col = (bounds.find(b => f <= b[0]) || bounds[bounds.length - 1])[1]; }
-    if (budget && total > budget && i < filled) col = "#D92D20";
-    ticks += `<i style="background:${col};transform:translate(-50%,-50%) rotate(${a}deg) translateY(-146px)"></i>`;
-  }
-  const dl = daysLeftIn(k), left = budget ? budget - total : 0;
-  const label = budget ? t("left_in", { m: monthName(k) }) : t("spent_in", { m: monthName(k) });
-  const big = budget ? fmt(left) : fmt(total);
-  const sub = budget ? (left < 0 ? t("over_by", { a: fmt(-left) }) : t("spent_of", { a: fmt(total), b: fmt(budget) }) + (dl ? " · " + t("per_day", { a: fmt(left / dl) }) : "")) : (total ? t("tap_month") : t("no_tx", { m: monthName(k) }));
-  return `<div style="display:flex;flex-direction:column;align-items:center">
-    <button class="pill" data-a="go" data-v="hist"><i class="pdot"></i><i class="pdot" style="margin-right:4px"></i>${esc(monthName(k))}</button>
-    <div class="gauge">${ticks}
-      <div class="gmid"><span class="s" style="font-size:15px;font-weight:600">${esc(label)}</span>
-        <span class="num" style="font-size:40px;font-weight:700;letter-spacing:-1px;color:${budget ? (left < 0 ? "var(--red)" : "var(--green-ink)") : "var(--ink)"}">${big}</span>
-        <span class="s" style="text-align:center;max-width:240px">${esc(sub)}</span>
-        <button class="gbtn ${budget ? "outline" : ""}" data-a="budget" style="margin-top:8px">${esc(budget ? t("edit_budget") : t("set_budget").replace("+ ", ""))}</button></div></div></div>
-    ${cats.length ? `<div class="list">${cats.slice(0, 5).map(id => { const c = catOf(id), p = by[id] / total * 100; return `<div class="row">${catIco(c)}<div class="grow" style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px"><span class="t clip">${esc(catName(c))}</span><span class="t num">${fmt(by[id])}</span></div><div style="display:flex;align-items:center;gap:10px"><div class="track grow" style="height:6px"><div class="fill" style="width:${p}%;background:${catColor(c)}"></div></div><span class="s num" style="width:34px;text-align:right">${Math.round(p)}%</span></div></div></div>`; }).join("")}
-      <button class="row" data-a="tab" data-v="money" style="justify-content:center"><span class="t" style="color:var(--acc-ink)">${esc(cats.length > 5 ? t("all_cats", { n: cats.length }) : t("money"))}</span></button></div>` : ""}`;
-}
-function scrToday() {
-  const d = new Date(), now = today();
-  const rems = D.reminders.filter(r => !r.done && r.date && r.date <= now).sort(remSort);
-  const hs = D.habits, doneH = hs.filter(h => h.log[now]).length;
-  const pins = D.notes.filter(n => n.pinned).sort((a, b) => b.at - a.at).slice(0, 4);
-  return `<div class="body" style="gap:14px">
-    <div class="top"><span style="font-size:20px;font-weight:700;letter-spacing:-.3px">${esc(L().wd_long[d.getDay()] + ", " + d.getDate() + " " + L().months[d.getMonth()])}</span>
-      <span style="display:flex;gap:8px">${eyeBtn()}<button class="round" data-a="go" data-v="settings" aria-label="${esc(t("settings"))}">${svg("gear", 2)}</button></span></div>
-    ${tipCard()}${depEndCards()}${reviewCard()}${backupNudge()}${oneTapCard()}${walCard()}${budgetCard()}
-    ${gauge(curMonth())}
-    ${crTodayCard()}
-    ${comingCard()}
-    <div class="sec"><h2>${esc(t("reminders"))}</h2><button class="act" style="padding:0" data-a="tab" data-v="rem">${esc(t("see_all"))}</button></div>
-    ${rems.length ? `<div class="list">${rems.slice(0, 5).map(remRow).join("")}</div>` : `<div class="card empty" style="padding:18px">${esc(t("nothing_due"))}</div>`}
-    <div class="sec"><h2>${esc(t("habits"))}</h2>${hs.length ? `<span class="s">${esc(t("n_of_m_done", { a: doneH, b: hs.length }))}</span>` : ""}</div>
-    ${workRows()}
-    ${hs.length ? `<div class="hbox">${hs.filter(h => !workOf(h)).map(h => `<button class="htile" data-a="habitTick" data-id="${h.id}" aria-pressed="${!!h.log[now]}"><span class="htick ${h.log[now] ? "on" : ""}" style="width:40px;height:40px;${h.log[now] ? `background:${habitColor(h)};border-color:${habitColor(h)}` : ""}">${h.log[now] ? svg("check", 3) : ""}</span><span class="t">${esc(h.name)}</span><span class="s" style="font-size:12px">${esc(h.per >= 7 ? (streak(h) ? (streak(h) === 1 ? t("n_day") : t("n_days", { n: streak(h) })) : "—") : habitWeek(h) + "/" + h.per)}</span></button>`).join("")}</div>`
-      : `<button class="ghost" data-a="newHabit">${esc(t("new_habit"))}</button>`}
-    ${pins.length ? `<div class="sec"><h2>${esc(t("pinned"))}</h2><button class="act" style="padding:0" data-a="tab" data-v="notes">${esc(t("notes"))}</button></div><div class="tiles two">${pins.map(noteTile).join("")}</div>` : ""}
-  </div>`;
-}
 const remSort = (a, b) => ((a.date || "9") + (a.time || "99")).localeCompare((b.date || "9") + (b.time || "99"));
 
 function scrNotes() {
@@ -510,19 +441,6 @@ function scrNotes() {
 function notesSearch(q) {
   const hits = D.notes.filter(n => (n.title + " " + n.body + " " + (n.items || []).map(i => i.text).join(" ")).toLowerCase().includes(q)).sort((a, b) => b.at - a.at);
   return hits.length ? `<div class="list">${hits.map(noteRow).join("")}</div>` : `<div class="empty">${esc(t("no_found"))}</div>`;
-}
-function notesHome() {
-  const owed = D.debts.filter(x => !x.done).reduce((s, x) => s + (x.dir === "in" ? x.amount : -x.amount), 0);
-  const tiles = D.places.map(p => {
-    let s; if (p.id === "debts") s = owed ? fmtH(owed, true) : t("no_debts").replace(/\..*/, "");
-    else { const n = D.notes.filter(x => x.place === p.id).length; s = n === 1 ? t("one_note") : t("n_notes", { n }); }
-    const col = placeColor(p);
-    return `<button class="tile" data-a="openPlace" data-id="${p.id}" style="gap:8px">${placeIco(p)}<div style="min-width:0"><div class="t clip">${esc(catName(p))}</div><div class="s clip" style="font-weight:600;${p.id === "debts" && owed ? "color:var(--green-ink)" : ""}">${esc(s)}</div></div></button>`;
-  }).join("");
-  const pins = D.notes.filter(n => n.pinned).sort((a, b) => b.at - a.at), rest = D.notes.filter(n => !n.pinned).sort((a, b) => b.at - a.at);
-  return `<div class="tiles">${tiles}</div>
-    ${pins.length ? `<div class="sec"><h2>${esc(t("pinned"))}</h2><span class="s">${pins.length}</span></div><div class="tiles two" style="align-items:start">${pins.map(noteTile).join("")}</div>` : ""}
-    ${rest.length ? `<div class="sec"><h2>${esc(t("recent"))}</h2></div><div class="list">${rest.slice(0, 30).map(noteRow).join("")}</div>` : pins.length ? "" : `<div class="card empty">${esc(t("no_notes"))}</div>`}`;
 }
 function scrPlace(id) {
   const p = placeOf(id), list = D.notes.filter(n => n.place === p.id).sort((a, b) => (b.pinned - a.pinned) || b.at - a.at);
@@ -540,14 +458,14 @@ function scrNote(id) {
     : `<div class="field"><textarea data-i="body" placeholder="${esc(t("text_ph"))}" rows="10">${esc(n.body)}</textarea></div>`;
   const p = placeOf(n.place), wd = ds(new Date(n.at));
   return `<div class="body sub">${topBack(t("notes"), `<span style="display:flex;gap:6px"><button class="round" data-a="notePin" aria-label="${esc(t("pin_note"))}" style="width:40px;height:40px;color:${n.pinned ? "var(--acc)" : "var(--faint)"}">${svg("pin", 2)}</button><button class="round" data-a="delNote" aria-label="${esc(t("delete"))}" style="width:40px;height:40px;color:var(--red)">${svg("trash", 2)}</button></span>`)}
-    <span class="tag" style="font-size:14px;padding:6px 12px;background:${tint(placeColor(p), 0.14)};color:${isClassic() ? "var(--ink)" : placeColor(p)}">${isClassic() ? "" : placeEmoji(p) + " "}${esc(catName(p))}</span>
+    <span class="tag" style="font-size:14px;padding:6px 12px;background:${tint(placeColor(p), 0.14)};color:${isClassic() ? "var(--ink)" : placeColor(p)}"><span class="pmk">${placeMark(p)}</span> ${esc(catName(p))}</span>
     <input data-i="title" value="${esc(n.title)}" placeholder="${esc(t("title"))}" style="border:0;outline:none;background:transparent;font-size:28px;font-weight:700;padding:0 4px;color:var(--ink)">
     <div class="s" style="padding:0 4px;margin-top:-10px">${esc(t("edited_on", { d: wd === today() ? t("today").toLowerCase() : shortDay(wd) }))}${noteMeta(n) ? " · " + esc(noteMeta(n)) : ""}</div>
     ${items}
     <div class="list"><div class="row"><span class="grow t">${esc(t("checklist"))}</span><button class="toggle ${n.items ? "on" : ""}" data-a="noteList" aria-label="${esc(t("checklist"))}"></button></div>
       <div class="row"><span class="grow t">${esc(t("pin_note"))}</span><button class="toggle ${n.pinned ? "on" : ""}" data-a="notePin" aria-label="${esc(t("pin_note"))}"></button></div></div>
     <div class="label">${esc(t("place"))}</div>
-    <div class="chips">${places.map(p => `<button class="chip ${n.place === p.id ? "on" : ""}" data-a="notePlace" data-v="${p.id}">${isClassic() ? svg(p.icon) : placeEmoji(p)} ${esc(catName(p))}</button>`).join("")}</div></div>`;
+    <div class="chips">${places.map(p => `<button class="chip ${n.place === p.id ? "on" : ""}" data-a="notePlace" data-v="${p.id}">${placeMark(p)} ${esc(catName(p))}</button>`).join("")}</div></div>`;
 }
 
 function scrRem() {
@@ -572,40 +490,6 @@ function scrRem() {
     ${body || `<div class="card empty">${esc(t("nothing_due"))}</div>`}</div>`;
 }
 
-function scrMoney() {
-  const k = UI.month || curMonth(), isCur = k === curMonth();
-  const exp = monthTx(k, "exp"), inc = monthTx(k, "inc"), spent = sum(exp);
-  const by = {}; exp.forEach(x => by[x.cat] = (by[x.cat] || 0) + x.amount);
-  const cats = Object.keys(by).sort((a, b) => by[b] - by[a]);
-  const owed = D.debts.filter(x => !x.done && x.dir === "in").reduce((s, x) => s + x.amount, 0);
-  const days = {}; monthTx(k).forEach(x => (days[x.date] = days[x.date] || []).push(x));
-  const hist = Object.keys(days).sort().reverse().map(d => {
-    const list = days[d].sort((a, b) => (b.time || "").localeCompare(a.time || "") || b.at - a.at), net = list.reduce((s, x) => s + (x.kind === "inc" ? x.amount : -x.amount), 0);
-    return `<div class="sec" style="margin-top:2px"><span class="s" style="font-weight:600">${esc(dayLabel(d))}</span><span class="s num ${net > 0 ? "pos" : ""}">${netH(list, net)}</span></div>
-      <div class="list">${list.map(x => { const c = catOf(x.cat); return `<button class="row" data-a="editTx" data-id="${x.id}">${catIco(c)}<div class="grow"><div class="t clip">${esc(x.note || catName(c))}</div><div class="s clip">${esc(catName(c))}${x.time ? " · " + x.time : ""}</div></div>
-        <div class="end"><div class="t num ${x.kind === "inc" ? "pos" : ""}">${txAmt(x)}</div>${x.orig != null && x.cur !== "AMD" ? `<div class="s num">${esc(txOrig(x))}</div>` : ""}</div></button>`; }).join("")}</div>`;
-  }).join("");
-  return `<div class="body">
-    <div class="top" style="flex-wrap:wrap;gap:6px"><h1 class="h1" style="padding:0">${esc(t("money"))}</h1>
-      <span style="display:flex;gap:5px;align-items:center">${eyeBtn()}<button class="round" data-a="go" data-v="search" aria-label="${esc(t("search"))}" style="width:40px;height:40px">${svg("search", 2)}</button>
-      <div style="display:flex;align-items:center;gap:2px;background:var(--card);border-radius:20px;padding:2px">
-        <button class="round" style="width:32px;height:36px" data-a="month" data-v="-1" aria-label="Previous month">${svg("back", 2.2)}</button>
-        <span style="font-size:14px;font-weight:600;min-width:64px;text-align:center">${esc(monthName(k))}</span>
-        <button class="round" style="width:32px;height:36px;${isCur ? "opacity:.25;pointer-events:none" : ""}" data-a="month" data-v="1" aria-label="Next month">${svg("chev", 2.2)}</button></div></span></div>
-    ${moneyCard(k, false).replace('<div class="card"', '<div class="card hero"')}
-    ${cats.length ? `<div class="sec"><h2>${esc(t("by_category"))}</h2></div><div class="list">${cats.map(id => { const c = catOf(id), p = by[id] / spent * 100; return `<div class="row">${catIco(c)}<div class="grow" style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;gap:8px"><span class="t clip">${esc(catName(c))}</span><span class="t num">${fmtH(by[id])}</span></div><div style="display:flex;align-items:center;gap:10px"><div class="track grow" style="height:6px"><div class="fill" style="width:${p}%;background:${catColor(c)}"></div></div><span class="s num" style="width:34px;text-align:right">${Math.round(p)}%</span></div></div></div>`; }).join("")}</div>` : ""}
-    <div class="tiles two">
-      <div class="card" style="padding:16px"><div class="s">${esc(t("income"))}</div><div class="t num pos" style="font-size:20px">${fmtH(sum(inc), true)}</div></div>
-      <button class="card tile" style="padding:16px;gap:0" data-a="go" data-v="debts"><div class="s">${esc(t("owed_to_you"))}</div><div class="t num" style="font-size:20px">${fmtH(owed)}</div></button></div>
-    ${depEndCards()}${walCard()}
-    ${savingsCard()}
-    <div class="sec" style="margin-top:4px"><h2>${esc(t("money_tools"))}</h2></div>
-    <div class="list">${[["recur", "repeat", t("repeating"), t("repeating_sub")], ["budgets", "target", t("budgets"), t("budgets_sub")], ["trends", "trend", t("trends"), t("trends_sub")]].map(([v, ic, n, sub]) => `<button class="row" data-a="go" data-v="${v}"><span class="ico" style="background:var(--acc-soft);color:var(--acc-ink)">${svg(ic)}</span><div class="grow"><div class="t">${esc(n)}</div><div class="s">${esc(sub)}</div></div>${svg("chev", 2)}</button>`).join("")}</div>
-    <button class="list row" data-a="go" data-v="stmt" style="border-radius:24px"><span class="ico" style="background:var(--acc-soft);color:var(--acc-ink)">${svg("receipt")}</span><div class="grow"><div class="t">${esc(t("statement"))}</div><div class="s">${esc(t("stmt_sub"))}</div></div>${svg("chev", 2)}</button>
-    <button class="list row" data-a="go" data-v="hist" style="border-radius:24px"><span class="ico" style="background:var(--acc-soft);color:var(--acc-ink)">${svg("clock")}</span><div class="grow"><div class="t">${esc(t("history"))}</div><div class="s">${esc(t("hist_sub"))}</div></div>${svg("chev", 2)}</button>
-    <div class="sec"><h2>${esc(t("history"))}</h2><span class="s">${esc(t("every_day_kept"))}</span></div>
-    ${hist || `<div class="card empty">${esc(t("no_tx", { m: monthName(k) }))}</div>`}</div>`;
-}
 
 function scrHabits() {
   const now = today(), ws = weekStart(now), hs = D.habits, done = hs.filter(h => h.log[now]).length;
@@ -640,7 +524,7 @@ function scrDebts() {
   const row = x => { const last = x.moves[x.moves.length - 1]; return `<button class="row" data-a="openDebt" data-id="${x.id}">${colIco(esc((x.name.trim()[0] || "?").toUpperCase()), catColor({ id: x.name.trim().toLowerCase() }))}<div class="grow"><div class="t clip ${x.done ? "faint" : ""}">${esc(x.name)}</div><div class="s clip">${esc([x.note, x.done ? t("paid_on", { d: shortDay(last.date) }) : t("since", { d: shortDay(x.moves[0].date) }), x.moves.length > 1 ? t("n_moves", { n: x.moves.length }) : ""].filter(Boolean).join(" · "))}</div></div>
     <span class="t num ${x.done ? "strike" : x.dir === "in" ? "pos" : "neg"}">${x.dir === "in" ? "+" : "−"}${fmt(x.done ? debtTotal(x) : x.amount)}</span>${svg("chev", 2)}</button>`; };
   const grp = (name, a) => a.length ? `<div class="label">${esc(name)}</div><div class="list">${a.map(row).join("")}</div>` : "";
-  return `<div class="body sub">${topBack(t("notes"))}<h1 class="h1">${esc(t("debts"))}</h1>
+  return `<div class="body sub">${topBack(t("money"))}<h1 class="h1">${esc(t("debts"))}</h1>
     <div class="tiles two"><div class="card" style="padding:16px"><div class="s">${esc(t("owed_to_you"))}</div><div class="t num pos" style="font-size:22px">${fmt(sum(inn))}</div><div class="s">${esc(inn.length ? ppl(inn) : "—")}</div></div>
       <div class="card" style="padding:16px"><div class="s">${esc(t("you_owe"))}</div><div class="t num neg" style="font-size:22px">${fmt(sum(out))}</div><div class="s">${esc(out.length ? ppl(out) : "—")}</div></div></div>
     ${grp(t("they_owe"), inn)}${grp(t("you_owe"), out)}${grp(t("paid_back"), paid.slice(0, 30))}
@@ -843,18 +727,17 @@ function scrLog() {
 let NEWCAT = { name: "", icon: "star" };
 function scrCats() {
   const seg = UI.catSeg, isPlace = seg === "places";
-  const list = isPlace ? D.places.slice() : sortedCats(seg);
+  const list = isPlace ? D.places.filter(p => p.id !== "debts") : sortedCats(seg);
   const u = isPlace ? {} : (() => { const m = {}; D.tx.forEach(x => { if (x.kind === seg) m[x.cat] = (m[x.cat] || 0) + 1; }); return m; })();
   const sub = c => { if (isPlace) { if (c.id === "debts") return ""; const n = D.notes.filter(x => x.place === c.id).length; return n === 1 ? t("one_note") : t("n_notes", { n }); } const n = u[c.id] || 0; return n === 0 ? t("not_used") : n === 1 ? t("used_once") : t("used_n", { n }); };
   return `<div class="body sub">${topBack(t("back"), `<button class="act" data-a="pop">${esc(t("done"))}</button>`)}<h1 class="h1">${esc(t("categories"))}</h1>
     <div class="seg">${[["exp", t("expenses_tab")], ["inc", t("income_tab")], ["places", t("places_tab")]].map(([k, n]) => `<button class="${seg === k ? "on" : ""}" data-a="catSeg" data-v="${k}">${esc(n)}</button>`).join("")}</div>
     <div class="card" style="display:flex;flex-direction:column;gap:12px;padding:16px"><span class="t">${esc(isPlace ? t("new_place") : t("new_category"))}</span>
-      <div style="display:flex;gap:10px;align-items:center">${isPlace && !isClassic() ? `<span class="emo" style="width:44px;height:44px;border-radius:22px;font-size:22px;background:var(--acc-soft)">${NEWCAT.emoji || "📝"}</span>` : `<span class="ico dark" id="newIco" style="width:44px;height:44px;border-radius:22px">${svg(NEWCAT.icon)}</span>`}
+      <div style="display:flex;gap:10px;align-items:center"><span class="ico dark" id="newIco" style="width:44px;height:44px;border-radius:22px">${svg(NEWCAT.icon)}</span>
         <input class="input" style="flex:1;min-width:0" data-i="newcat" value="${esc(NEWCAT.name)}" placeholder="${esc(t("name_ph"))}" maxlength="30">
         <button class="chip on" data-a="addCat" style="height:44px;border-radius:12px">${esc(t("add"))}</button></div>
-      <span class="s">${esc(isPlace && !isClassic() ? t("pick_emoji") : t("pick_icon"))}</span>
-      ${isPlace && !isClassic() ? `<div class="iconpick">${EMOJIS.map(e => `<button class="${(NEWCAT.emoji || "📝") === e ? "on" : ""}" data-a="pickEmoji" data-v="${e}" style="font-size:20px">${e}</button>`).join("")}</div>` : ""}
-      <div class="iconpick" ${isPlace && !isClassic() ? 'style="display:none"' : ""}>${PICK_ICONS.map(i => `<button class="${NEWCAT.icon === i ? "on" : ""}" data-a="pickIcon" data-v="${i}" aria-label="${i}">${svg(i)}</button>`).join("")}</div></div>
+      <span class="s">${esc(t("pick_icon"))}</span>
+      <div class="iconpick">${PICK_ICONS.map(i => `<button class="${NEWCAT.icon === i ? "on" : ""}" data-a="pickIcon" data-v="${i}" aria-label="${i}">${svg(i)}</button>`).join("")}</div></div>
     ${isPlace ? "" : `<div class="label">${esc(t("most_used"))}</div>`}
     <div class="list">${list.map(c => `<div class="row">${FIXED.includes(c.id) ? `<span style="width:26px"></span>` : `<button class="minus" data-a="delCat" data-id="${c.id}" aria-label="${esc(t("delete"))} ${esc(catName(c))}">−</button>`}
       ${isPlace ? placeIco(c, 40) : catIco(c)}<div class="grow"><div class="t">${esc(catName(c))}</div>${sub(c) ? `<div class="s">${esc(sub(c))}</div>` : ""}</div></div>`).join("")}</div>
@@ -863,22 +746,23 @@ function scrCats() {
 
 /* ---------------- section colours ---------------- */
 // one calm colour per section: [light colour, light text, dark colour, dark text]
-const ACCENT = { today: ["#16A34A", "#15803D", "#22C55E", "#4ADE80"], notes: ["#D97706", "#B45309", "#F59E0B", "#FBBF24"], rem: ["#2563EB", "#1D4ED8", "#3B82F6", "#60A5FA"], money: ["#0D9488", "#0F766E", "#14B8A6", "#2DD4BF"], habits: ["#7C3AED", "#6D28D9", "#8B5CF6", "#A78BFA"] };
+// [fill, text on light, text on dark, bars on dark]: white text stays readable on every fill
+const ACCENT = { today: ["#15803D", "#15803D", "#4ADE80", "#22A559"], notes: ["#B45309", "#B45309", "#FBBF24", "#D97706"], rem: ["#2563EB", "#1D4ED8", "#7FB0FF", "#3B82F6"], money: ["#0F766E", "#0F766E", "#5FD0C2", "#2FA99B"], habits: ["#7C3AED", "#6D28D9", "#B7A2FB", "#8B5CF6"] };
 function sectionNow() {
   const top = UI.stack[UI.stack.length - 1];
   if (!top) return UI.tab;
   const v = top[0];
-  if (["debts", "debt", "place", "note"].includes(v)) return "notes";
-  if (["savings", "wallet", "coin", "hist", "month", "day", "stmt", "recur", "budgets", "trends", "trcmp", "trcat", "search"].includes(v)) return "money";
+  if (["place", "note", "shop"].includes(v)) return "notes";
+  if (["debts", "debt", "savings", "wallet", "coin", "hist", "month", "day", "stmt", "recur", "budgets", "trends", "trcmp", "trcat", "search"].includes(v)) return "money";
   if (v === "cats") return UI.catSeg === "places" ? "notes" : "money";
   return "today";
 }
 function setAccent(sec, el) {
   el = el || document.documentElement;
   const dark = document.documentElement.classList.contains("dark"), a = ACCENT[sec] || ACCENT.today;
-  if (isClassic()) { el.style.setProperty("--acc", "var(--ink)"); el.style.setProperty("--acc-ink", "var(--ink)"); el.style.setProperty("--acc-soft", "var(--soft)"); el.style.setProperty("--on-acc", "var(--on-ink)"); return; }
-  const c = dark ? a[2] : a[0], n = parseInt(c.slice(1), 16);
-  el.style.setProperty("--acc", c); el.style.setProperty("--acc-ink", dark ? a[3] : a[1]);
+  if (isClassic()) { el.style.setProperty("--acc", "var(--ink)"); el.style.setProperty("--acc-bar", "var(--ink)"); el.style.setProperty("--acc-ink", "var(--ink)"); el.style.setProperty("--acc-soft", "var(--soft)"); el.style.setProperty("--on-acc", "var(--on-ink)"); return; }
+  const c = a[0], n = parseInt((dark ? a[3] : c).slice(1), 16);
+  el.style.setProperty("--acc", c); el.style.setProperty("--acc-ink", dark ? a[2] : a[1]); el.style.setProperty("--acc-bar", dark ? a[3] : c);
   el.style.setProperty("--acc-soft", "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + (dark ? 0.2 : 0.12) + ")"); el.style.setProperty("--on-acc", "#FFFFFF");
 }
 
@@ -902,7 +786,7 @@ function render() {
   let html;
   if (top) {
     const [v, id] = top;
-    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "recur" ? scrRecur() : v === "budgets" ? scrBudgets() : v === "trends" ? scrTrends() : v === "trcmp" ? scrTrCmp() : v === "trcat" ? scrTrCat(id) : v === "search" ? scrSearch() : v === "stmt" ? scrStmt() : v === "hist" ? scrHist() : v === "month" ? scrMonth(id) : v === "day" ? scrDay(id) : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "review" ? scrReview(id) : v === "wallet" ? scrWallet() : v === "savings" ? scrSavings() : v === "coin" ? scrCoin(id) : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
+    html = v === "settings" ? scrSettings() : v === "debts" ? scrDebts() : v === "snaps" ? scrSnaps() : v === "recur" ? scrRecur() : v === "budgets" ? scrBudgets() : v === "trends" ? scrTrends() : v === "trcmp" ? scrTrCmp() : v === "trcat" ? scrTrCat(id) : v === "shop" ? scrShop() : v === "search" ? scrSearch() : v === "stmt" ? scrStmt() : v === "hist" ? scrHist() : v === "month" ? scrMonth(id) : v === "day" ? scrDay(id) : v === "activity" ? scrActivity() : v === "log" ? scrLog() : v === "debt" ? scrDebt(id) : v === "review" ? scrReview(id) : v === "wallet" ? scrWallet() : v === "savings" ? scrSavings() : v === "coin" ? scrCoin(id) : v === "cats" ? scrCats() : v === "place" ? scrPlace(id) : v === "note" ? scrNote(id) : "";
   } else {
     html = { today: scrToday, notes: scrNotes, rem: scrRem, money: scrMoney, habits: scrHabits }[UI.tab]() +
       `<button class="fab" data-a="fab" aria-label="${esc(t("add"))}">${svg("plus", 2.4)}</button>` + tabbar();
@@ -933,6 +817,7 @@ function openAdd(kind, opts) {
   openSheet(sheetAdd);
   setTimeout(() => { const f = $(QA.kind === "exp" || QA.kind === "inc" ? "#qaAmount" : QA.kind === "note" ? "#qaTitle" : "#qaText"); if (f && !QA.editId) f.focus(); }, 280);
 }
+const qaDay = d => d === today() ? t("today") : d === addDays(today(), -1) ? t("yesterday") : d ? shortDay(d) : "—";
 function sheetAdd() {
   const q = QA, money = q.kind === "exp" || q.kind === "inc";
   const kinds = q.editId ? [] : [["exp", t("expense")], ["inc", t("income")], ["note", t("note_kind")], ["rem", t("reminder_kind")]];
@@ -940,18 +825,15 @@ function sheetAdd() {
   if (money) {
     const curs = ["AMD"].concat(D.settings.curs);
     const cats = sortedCats(q.kind), showN = 7, shown = q.allCats || cats.length <= showN + 1 ? cats : cats.slice(0, showN);
-    if (!q.cat) q.cat = cats[0] && cats[0].id;
-    body = `<div style="background:var(--bg);border-radius:24px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:12px">
-        <span class="over">${esc(q.kind === "exp" ? t("expense") : t("income"))}</span>
-        <div style="display:flex;align-items:center;justify-content:center;gap:4px;width:100%"><span style="font-size:36px;font-weight:700;color:var(--faint)">${CURS[q.cur]}</span><input id="qaAmount" class="amount amt" data-q="amount" inputmode="decimal" placeholder="0" value="${esc(q.amount)}" style="width:70%;text-align:left"></div>
-        ${curs.length > 1 ? `<div class="chips" style="justify-content:center">${curs.map(c => `<button class="chip ${q.cur === c ? "on" : ""}" style="${q.cur === c ? "" : "background:var(--card)"}" data-a="qaCur" data-v="${c}">${CURS[c]} ${c}</button>`).join("")}</div>` : ""}</div>
+    body = `<label class="qamt"><span class="s">${esc(t("amount"))}, ${CURS[q.cur]}</span><input id="qaAmount" class="amount amt" data-q="amount" inputmode="decimal" placeholder="0" value="${esc(q.amount)}"></label>
+      ${curs.length > 1 ? `<div class="chips qcur">${curs.map(c => `<button class="chip ${q.cur === c ? "on" : ""}" data-a="qaCur" data-v="${c}">${CURS[c]} ${c}</button>`).join("")}</div>` : ""}
       ${q.cur !== "AMD" ? `<label class="field" style="border:1.5px solid var(--ink);background:var(--card)"><span class="s">${esc(t("paid_in_dram"))}</span><input id="qaAmd" class="amt" data-q="amd" inputmode="decimal" value="${esc(q.amd)}" placeholder="0"><span class="s" style="margin-top:4px">${esc(t("rate_hint", { c: q.cur, r: rate(q.cur) }))}</span></label>${walOn() ? `<div class="hint" id="qaFrom">${esc(qaFrom())}</div>` : ""}` : ""}
-      <div class="sec" style="margin:0"><span class="label" style="margin:0;padding:0">${esc(t("most_used"))}</span><button class="act" style="padding:0;font-size:14px" data-a="qaEditCats">${esc(t("edit"))}</button></div>
+      <div class="sec" style="margin:0"><span class="t">${esc(t(q.cat ? "ch_cat1" : "ch_cat"))}</span><button class="act" data-a="qaEditCats">${esc(t("edit"))}</button></div>
       <div class="catgrid">${shown.map(c => `<button class="cat ${q.cat === c.id ? "on" : ""}" data-a="qaCat" data-v="${c.id}">${q.cat === c.id ? `<span class="ico" style="background:${catColor(c)};color:#FFF">${svg(c.icon, 1.9)}</span>` : catIco(c)}<span>${esc(catName(c))}</span></button>`).join("")}
         ${shown.length < cats.length ? `<button class="cat" data-a="qaAllCats"><span class="ico">${svg("dots")}</span><span>${esc(t("more"))}</span></button>` : ""}</div>
-      <label class="field"><span class="s">${esc(t("note_field"))}</span><input data-q="note" value="${esc(q.note)}" maxlength="80"></label>
-      <div style="display:flex;gap:10px;align-items:stretch"><label class="field" style="flex:1;min-width:0"><span class="s">${esc(t("date"))}</span><input type="date" data-q="date" value="${esc(q.date)}" max="${addDays(today(), 366)}"></label>
-      ${!q.editId && q.kind === "exp" ? `<button class="splitbtn acclink" data-a="split" aria-label="${esc(t("split"))}">${svg("user", 2)}<span>${esc(t("split_short"))}</span></button>` : ""}</div>
+      <div class="qrow"><label class="field grow"><span class="s">${esc(t("note_field"))}</span><input data-q="note" value="${esc(q.note)}" maxlength="80"></label>
+        <label class="field qdate"><span class="s">${esc(t("date"))}</span><b id="qaDay">${esc(qaDay(q.date))}</b><input type="date" data-q="date" value="${esc(q.date)}" max="${addDays(today(), 366)}" aria-label="${esc(t("date"))}"></label>
+        ${!q.editId && q.kind === "exp" ? `<button class="splitbtn acclink" data-a="split" aria-label="${esc(t("split"))}">${svg("people", 2)}<span>${esc(t("split_short"))}</span></button>` : ""}</div>
       ${q.editId ? (() => { const x = D.tx.find(y => y.id === q.editId); return `<div class="label" style="margin:0">${esc(t("receipt"))}</div>
         ${x && x.photo ? `<div style="display:flex;gap:10px;align-items:center"><button data-a="viewPhoto" class="rcpt" aria-label="${esc(t("receipt"))}"><img id="rcptImg" alt=""></button><button class="linkbtn danger" data-a="delPhoto">${esc(t("remove_photo"))}</button></div>`
           : `<button class="rcpt add" data-a="addPhoto">${svg("plus", 2)}<span>${esc(t("add_photo"))}</span></button>`}
@@ -961,7 +843,7 @@ function sheetAdd() {
       <label class="field accf"><textarea data-q="body" rows="5" placeholder="${esc(t("text_ph"))}" style="min-height:120px">${esc(q.body)}</textarea></label>
       <button class="linkbtn acclink" data-a="qaList" style="display:flex;align-items:center;gap:8px;padding:2px 4px"><span class="box ${q.list ? "on" : ""}" style="width:20px;height:20px">${q.list ? svg("check", 3) : ""}</span>${esc(t("make_checklist"))}</button>
       <div class="label" style="margin:0">${esc(t("place"))}</div>
-      <div class="chips">${D.places.filter(p => p.id !== "debts").map(p => `<button class="chip ${q.place === p.id ? "on" : ""}" data-a="qaPlace" data-v="${p.id}">${isClassic() ? svg(p.icon) : placeEmoji(p)} ${esc(catName(p))}</button>`).join("")}</div>`;
+      <div class="chips">${D.places.filter(p => p.id !== "debts").map(p => `<button class="chip ${q.place === p.id ? "on" : ""}" data-a="qaPlace" data-v="${p.id}">${placeMark(p)} ${esc(catName(p))}</button>`).join("")}</div>`;
   } else {
     const quick = [["hour", t("in_hour")], ["eve", t("this_evening")], ["morn", t("tomorrow_morning")]];
     body = `<label class="field accf"><span class="s">${esc(t("what"))}</span><input id="qaText" data-q="text" value="${esc(q.text)}" maxlength="120"></label>
@@ -973,15 +855,16 @@ function sheetAdd() {
       <div class="chips">${["none", "day", "week", "month"].map(r => `<button class="chip ${q.rep === r ? "on" : ""}" data-a="qaRep" data-v="${r}">${esc(t("rep_" + r))}</button>`).join("")}</div>
       ${q.editId ? `<button class="secondary" data-a="ics">${svg("bell")} ${esc(t("add_to_calendar"))}</button><div class="hint">${esc(t("calendar_hint"))}</div>` : ""}`;
   }
-  return `<div class="shead"><button class="act" data-a="close">${esc(t("cancel"))}</button><b>${esc(q.editId ? t("edit") : t("new"))}</b><button class="act" style="font-weight:700" data-a="qaSave">${esc(t("save"))}</button></div>
+  return `<div class="shead"><button class="act" data-a="close">${esc(t("cancel"))}</button><b>${esc(q.editId ? t("edit") : t("new"))}</b>${money ? `<span style="width:60px"></span>` : `<button class="act" style="font-weight:700" data-a="qaSave">${esc(t("save"))}</button>`}</div>
     ${kinds.length ? `<div class="seg">${kinds.map(([k, n]) => `<button class="${q.kind === k ? "on" : ""}" data-a="qaKind" data-v="${k}">${esc(n)}</button>`).join("")}</div>` : ""}
-    ${body}<button class="primary" data-a="qaSave">${esc(t("save"))}</button>
+    ${body}<button class="primary ${money && !q.cat ? "wait" : ""}" data-a="qaSave">${esc(t(money && !q.cat ? "ch_cat" : "save"))}</button>
     ${q.editId ? `<button class="secondary danger" data-a="qaDelete">${esc(t("delete"))}</button>` : ""}`;
 }
 function qaAutoAmd() { if (!QA || QA.amdTouched || QA.cur === "AMD") return; const v = amt(QA.amount) * rate(QA.cur); QA.amd = v ? inAmt(Math.round(v)) : ""; const f = $("#qaAmd"); if (f) f.value = QA.amd; }
 function qaSave() {
   const q = QA;
   if (q.kind === "exp" || q.kind === "inc") {
+    if (!q.cat) { toast(t("ch_cat")); return; }
     const a = amt(q.amount); if (a <= 0) { toast(t("enter_amount")); return; }
     const amd = q.cur === "AMD" ? a : amt(q.amd); if (amd <= 0) { toast(t("enter_amount")); return; }
     const old = q.editId && D.tx.find(x => x.id === q.editId);
@@ -1000,6 +883,7 @@ function qaSave() {
     if (!q.text.trim()) { toast(t("enter_text")); return; }
     const old = q.editId && D.reminders.find(x => x.id === q.editId);
     const r = old || { id: uid(), done: false, doneAt: null };
+    if (r.date !== q.rdate) delete r.dom;
     Object.assign(r, { text: q.text.trim(), date: q.rdate || "", time: q.rdate ? q.rtime || "" : "", rep: q.rdate ? q.rep : "none" });
     if (!old) D.reminders.push(r);
     act(old ? "edit_rem" : "add_rem", r.text + (r.date ? " · " + remDueLabel(r) : ""));
@@ -1224,7 +1108,8 @@ const A = {
   remTick: (el) => {
     const r = D.reminders.find(x => x.id === el.dataset.id); if (!r) return;
     if (!r.done && r.rep && r.rep !== "none" && r.date) {
-      let d = r.date; const step = s => r.rep === "day" ? addDays(s, 1) : r.rep === "week" ? addDays(s, 7) : (() => { const x = parseD(s); const day = x.getDate(); x.setDate(1); x.setMonth(x.getMonth() + 1); x.setDate(Math.min(day, new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate())); return ds(x); })();
+      if (r.rep === "month" && !r.dom) r.dom = parseD(r.date).getDate();
+      let d = r.date; const step = s => r.rep === "day" ? addDays(s, 1) : r.rep === "week" ? addDays(s, 7) : onDom(stepDate(s, "month"), r.dom);
       d = step(d); while (d < today()) d = step(d); r.date = d; r.lastDone = Date.now(); act("rem_done", r.text);
       save(); render(); toast(t("next_on", { d: remDueLabel(r) })); return;
     }
@@ -1360,11 +1245,9 @@ const A = {
   // categories
   catSeg: (el) => { UI.catSeg = el.dataset.v; render(); },
   pickIcon: (el) => { NEWCAT.icon = el.dataset.v; render(); },
-  pickEmoji: (el) => { NEWCAT.emoji = el.dataset.v; render(); },
   addCat: () => {
     const name = NEWCAT.name.trim(); if (!name) { const f = $('[data-i="newcat"]'); if (f) f.focus(); return; }
     const c = { id: uid(), name, icon: NEWCAT.icon };
-    if (UI.catSeg === "places") c.emoji = NEWCAT.emoji || "📝";
     if (UI.catSeg === "places") D.places.splice(D.places.length - 1, 0, c); else D.cats[UI.catSeg].splice(D.cats[UI.catSeg].length - 1, 0, c);
     act(UI.catSeg === "places" ? "add_place" : "add_cat", name); NEWCAT = { name: "", icon: "star" }; save(); render(); toast(t("saved"));
   },
@@ -1400,7 +1283,7 @@ document.addEventListener("input", e => {
   const el = e.target;
   if (el.classList && el.classList.contains("amt")) groupField(el, e);
   if (el.dataset.st) { STMT[el.dataset.st] = el.value; if (el.value) render(); return; }
-  if (el.dataset.q && QA) { QA[el.dataset.q] = el.value; if (el.dataset.q === "rdate" || el.dataset.q === "rtime") QA.quick = null; if (el.dataset.q === "amount") qaAutoAmd(); if (el.dataset.q === "amd") QA.amdTouched = true; return; }
+  if (el.dataset.q && QA) { QA[el.dataset.q] = el.value; if (el.dataset.q === "rdate" || el.dataset.q === "rtime") QA.quick = null; if (el.dataset.q === "date") { const b = $("#qaDay"); if (b) b.textContent = qaDay(el.value); } if (el.dataset.q === "amount") qaAutoAmd(); if (el.dataset.q === "amd") QA.amdTouched = true; return; }
   if (el.dataset.d && DB) { DB[el.dataset.d] = el.value; return; }
   if (el.dataset.m && MV) { MV[el.dataset.m] = el.value; return; }
   if (el.dataset.s && SV) { SV[el.dataset.s] = el.value; if (el.dataset.s === "orig") svAutoAmd(); if (el.dataset.s === "amd") SV.amdTouched = true; return; }

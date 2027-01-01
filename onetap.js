@@ -60,7 +60,7 @@ function qkSeed() {
 let QK_LAST = null, qkTimer = null; // { tx, q } of the expense that can be undone now
 function oneTapCard() {
   const list = quicks(), now = today();
-  const head = `<div class="sec"><h2>${esc(t("qk_title"))}</h2>${list.length ? `<button class="act" style="padding:0;color:var(--acc-ink)" data-a="qkEdit">${esc(t("edit"))}</button>` : ""}</div>`;
+  const head = `<div class="sec"><h2>${esc(t("qk_title"))}</h2>${list.length ? `<button class="act" data-a="qkEdit">${esc(t("edit"))}</button>` : ""}</div>`;
   if (!list.length) return head + `<button class="ghost" data-a="qkEdit">${esc(t("qk_new_btn"))}</button><div class="hint" style="margin-top:-6px">${esc(t("qk_empty"))}</div>`;
   const cnt = {}; D.tx.forEach(x => { if (x.qk && x.date === now) cnt[x.qk] = (cnt[x.qk] || 0) + 1; });
   return head + `<div class="hbox">${list.map(q => `<button class="qk ${QK_LAST && QK_LAST.q === q.id ? "on" : ""}" data-a="qkAdd" data-id="${esc(q.id)}" aria-label="${esc(t("add") + " " + q.name + ", " + qkLabel(q))}">${qkIco(q)}<span class="t">${esc(q.name)}</span><span class="s num">${esc(qkLabel(q))}</span>${cnt[q.id] ? `<b class="qkn">${cnt[q.id]}</b>` : ""}</button>`).join("")}

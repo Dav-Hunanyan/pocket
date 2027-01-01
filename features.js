@@ -24,7 +24,7 @@ function recToTx(r, date) {
 function processRecurring() {
   if (!D || !D.recurring.length) return;
   let changed = false;
-  D.recurring.forEach(r => { let guard = 0; while (r.auto && r.next && r.next <= today() && guard++ < 60) { recToTx(r, r.next); r.next = stepDate(r.next, r.every, r.days); changed = true; } });
+  D.recurring.forEach(r => { let guard = 0; while (r.auto && r.next && r.next <= today() && guard++ < 60) { recToTx(r, r.next); recStep(r); changed = true; } });
   if (changed) save();
 }
 function comingUp(days) {
@@ -177,22 +177,18 @@ function showPhoto(url) {
 }
 
 /* ================= backup nudge ================= */
-function backupNudge() {
-  const s = D.settings; if (s.backupNudge === false) return "";
-  if (D.tx.length + D.notes.length + D.debts.length + D.savings.length < 3) return "";
-  if (s.nudgeSnooze && Date.now() - s.nudgeSnooze < 3 * 864e5) return "";
+// how many days ago the last backup was (null: never), or false when there is nothing to say
+function backupDue() {
+  const s = D.settings; if (s.backupNudge === false) return false;
+  if (D.tx.length + D.notes.length + D.debts.length + D.savings.length < 3) return false;
+  if (s.nudgeSnooze && Date.now() - s.nudgeSnooze < 3 * 864e5) return false;
   const age = s.lastBackup ? Math.floor((Date.now() - s.lastBackup) / 864e5) : null;
-  if (age !== null && age < 7) return "";
-  return `<div class="card" style="display:flex;gap:12px;align-items:center;background:var(--nudge)">${colIco(svg("down", 2), "#2563EB")}<div class="grow"><div class="t">${esc(t("backup_nudge"))}</div><div class="s">${esc(age === null ? t("backup_never") : t("backup_nudge_sub", { n: age }))}</div></div>
-    <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><button class="chip" data-a="backup" style="background:#2563EB;color:#FFF;height:34px">${esc(t("save"))}</button><button class="linkbtn" data-a="nudgeLater" style="padding:2px 4px;font-size:13px">${esc(t("later"))}</button></div></div>`;
-}
-function budgetCard() {
-  const w = budgetWarnings(); if (!w.length) return "";
-  return `<button class="card" data-a="go" data-v="budgets" style="display:flex;gap:12px;align-items:center;background:var(--warn);border:0;text-align:left;width:100%;cursor:pointer;color:inherit">${colIco(svg("bell", 2), w[0][1].over ? "#D92D20" : "#EA580C")}<div class="grow">${w.slice(0, 2).map(([id, b]) => `<div class="t">${esc(b.over ? t("budget_warn_over", { c: catName(catOf(id)) }) : t("budget_warn_near", { c: catName(catOf(id)), p: b.p }))}</div>`).join("")}<div class="s">${esc(t("budgets"))}</div></div>${svg("chev", 2)}</button>`;
+  if (age !== null && age < 7) return false;
+  return age;
 }
 function comingCard() {
   const list = comingUp(7); if (!list.length) return "";
-  return `<div class="sec"><h2>${esc(t("coming_up"))}</h2><button class="act" style="padding:0" data-a="go" data-v="recur">${esc(t("repeating"))}</button></div><div class="list">${list.slice(0, 5).map(r => recRow(r, true)).join("")}</div>`;
+  return `<div class="sec"><h2>${esc(t("coming_up"))}</h2><button class="act" data-a="go" data-v="recur">${esc(t("repeating"))}</button></div><div class="list">${list.slice(0, 5).map(r => recRow(r, true)).join("")}</div>`;
 }
 
 /* ================= actions ================= */
@@ -209,6 +205,7 @@ Object.assign(A, {
     if (RC.every === "days" && !recDays(RC.days)) { toast(t("rec_n_days")); const f = $("#rcDays"); if (f) f.focus(); return; }
     const fx = RC.cur !== "AMD";
     const r = RC.id ? D.recurring.find(x => x.id === RC.id) : { id: uid() };
+    if (r.next !== RC.next || r.every !== RC.every) delete r.dom;
     Object.assign(r, { kind: RC.kind, name: RC.name.trim(), cur: RC.cur, orig: fx ? a : null, amount: fx ? Math.round(a * rate(RC.cur)) : a, cat: RC.cat, every: RC.every, next: RC.next || today(), auto: RC.auto });
     if (RC.every === "days") r.days = recDays(RC.days); else delete r.days;
     if (!RC.id) D.recurring.push(r);
@@ -216,15 +213,15 @@ Object.assign(A, {
   },
   rcDel: () => { if (!confirm(t("delete_rec"))) return; act("rec_del", RC.name); D.recurring = D.recurring.filter(x => x.id !== RC.id); save(); closeSheet(); render(); },
   rcCal: () => { const r = D.recurring.find(x => x.id === RC.id); if (!r) return; ics({ id: r.id, text: r.name + " · " + (r.cur && r.cur !== "AMD" ? fmtCur(r.orig, r.cur) : fmt(r.amount)), date: addDays(r.next, -2), time: "10:00", rep: r.every === "3month" ? "none" : r.every === "year" ? "none" : r.every, n: r.days }); },
-  recAdd: (el) => { const r = D.recurring.find(x => x.id === el.dataset.id); recToTx(r, r.next); r.next = stepDate(r.next, r.every, r.days); save(); render(); toast(t("rec_added")); },
-  recSkip: (el) => { const r = D.recurring.find(x => x.id === el.dataset.id); r.next = stepDate(r.next, r.every, r.days); save(); render(); },
+  recAdd: (el) => { const r = D.recurring.find(x => x.id === el.dataset.id); recToTx(r, r.next); recStep(r); save(); render(); toast(t("rec_added")); },
+  recSkip: (el) => { const r = D.recurring.find(x => x.id === el.dataset.id); recStep(r); save(); render(); },
   newBudget: () => { const free = sortedCats("exp").filter(c => !catBudgets()[c.id]); BG = { id: null, cat: free[0] && free[0].id, amount: "" }; openSheet(sheetBudgetCat, "money"); },
   editBudget: (el) => { BG = { id: el.dataset.id, cat: el.dataset.id, amount: inAmt(catBudgets()[el.dataset.id]) }; openSheet(sheetBudgetCat, "money"); },
   bgCat: (el) => { BG.cat = el.dataset.v; drawSheet(); },
   bgSave: () => { const a = amt(BG.amount); if (a <= 0 || !BG.cat) { toast(t("enter_amount")); return; } if (BG.id && BG.id !== BG.cat) delete catBudgets()[BG.id]; catBudgets()[BG.cat] = Math.round(a); act("set_cat_budget", catName(catOf(BG.cat)) + " · " + fmt(a)); save(); closeSheet(); render(); },
   bgDel: () => { delete catBudgets()[BG.id]; act("del_cat_budget", catName(catOf(BG.id))); save(); closeSheet(); render(); },
   srSet: (el) => { SR[el.dataset.g] = el.dataset.v; render(); },
-  split: () => { SP = { amount: QA.amount && QA.cur === "AMD" ? QA.amount : QA.amd || QA.amount || "", note: QA.note || "", cat: QA.cat || "restaurants", people: [] }; openSheet(sheetSplit, "money"); setTimeout(() => { const f = $("#spNew"); if (f) f.focus(); }, 300); },
+  split: () => { if (!QA.cat) { toast(t("ch_cat")); return; } SP = { amount: QA.amount && QA.cur === "AMD" ? QA.amount : QA.amd || QA.amount || "", note: QA.note || "", cat: QA.cat || "restaurants", people: [] }; openSheet(sheetSplit, "money"); setTimeout(() => { const f = $("#spNew"); if (f) f.focus(); }, 300); },
   spKnown: (el) => { SP.people.push(el.dataset.v); drawSheet(); },
   spDel: (el) => { SP.people.splice(+el.dataset.i, 1); drawSheet(); },
   spSave: () => {
